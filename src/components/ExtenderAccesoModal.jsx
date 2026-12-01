@@ -29,12 +29,13 @@ function explicarError(error) {
 export default function ExtenderAccesoModal({ abierto, perfil, onClose, onGuardado }) {
   const [colaboradores, setColaboradores] = useState([]);
   const [colaboradorId, setColaboradorId] = useState('');
+  const [modoVarios, setModoVarios] = useState(false);
+  const [colaboradoresSeleccionados, setColaboradoresSeleccionados] = useState([]);
   const [venceEn, setVenceEn] = useState(() => fechaHoraBogota(new Date(Date.now() + 2 * 60 * 60 * 1000)));
   const [motivo, setMotivo] = useState('');
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
-  const [mensaje, setMensaje] = useState('');
 
   useEffect(() => {
     if (!abierto) return undefined;
@@ -70,8 +71,15 @@ export default function ExtenderAccesoModal({ abierto, perfil, onClose, onGuarda
     if (guardando) return;
 
     const expiracion = new Date(`${venceEn}:00-05:00`);
-    if (!colaboradorId) {
-      setError('Selecciona el empleado que necesita continuar trabajando.');
+    const usuariosSeleccionados = modoVarios
+      ? colaboradoresSeleccionados
+      : colaboradorId
+        ? [colaboradorId]
+        : [];
+    if (!usuariosSeleccionados.length) {
+      setError(modoVarios
+        ? 'Selecciona al menos un empleado que necesite continuar trabajando.'
+        : 'Selecciona el empleado que necesita continuar trabajando.');
       return;
     }
     if (Number.isNaN(expiracion.getTime()) || expiracion <= new Date()) {
@@ -81,25 +89,20 @@ export default function ExtenderAccesoModal({ abierto, perfil, onClose, onGuarda
 
     setGuardando(true);
     setError('');
-    setMensaje('');
     try {
-      const { error: errorInsert } = await supabase.from('herramienta_accesos_extendidos').insert({
-        usuario_id: colaboradorId,
-        vence_en: expiracion.toISOString(),
-        motivo: motivo.trim() || null,
-        concedido_por: perfil?.id ?? null,
-        concedido_por_nombre: perfil?.nombre_completo ?? null,
-      });
+      const { error: errorInsert } = await supabase
+        .from('herramienta_accesos_extendidos')
+        .insert(usuariosSeleccionados.map((usuarioId) => ({
+          usuario_id: usuarioId,
+          vence_en: expiracion.toISOString(),
+          motivo: motivo.trim() || null,
+          concedido_por: perfil?.id ?? null,
+          concedido_por_nombre: perfil?.nombre_completo ?? null,
+        })));
       if (errorInsert) throw errorInsert;
 
-      const colaborador = colaboradores.find((fila) => fila.id === colaboradorId);
-      setMensaje(`El acceso de ${colaborador?.nombre_completo || 'el empleado'} estará habilitado hasta ${new Intl.DateTimeFormat('es-CO', {
-        timeZone: 'America/Bogota',
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(expiracion)}.`);
-      setMotivo('');
       onGuardado?.();
+      onClose();
     } catch (errorGuardar) {
       setError(explicarError(errorGuardar));
     } finally {
@@ -123,29 +126,69 @@ export default function ExtenderAccesoModal({ abierto, perfil, onClose, onGuarda
             <span>{error}</span>
           </div>
         )}
-        {mensaje && (
-          <p role="status" className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-200">
-            {mensaje}
-          </p>
-        )}
 
-        <label className="block space-y-1 text-xs font-semibold text-slate-300">
-          Empleado
-          <select
-            required
-            value={colaboradorId}
-            onChange={(evento) => setColaboradorId(evento.target.value)}
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+          <input
+            type="checkbox"
+            checked={modoVarios}
             disabled={cargando}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
-          >
-            <option value="">{cargando ? 'Cargando empleados...' : 'Selecciona un empleado...'}</option>
-            {colaboradores.map((colaborador) => (
-              <option key={colaborador.id} value={colaborador.id}>
-                {colaborador.nombre_completo} · {colaborador.rol}
-              </option>
-            ))}
-          </select>
+            onChange={(evento) => {
+              const activar = evento.target.checked;
+              if (activar) {
+                setColaboradoresSeleccionados(colaboradorId ? [colaboradorId] : []);
+              } else {
+                setColaboradorId(colaboradoresSeleccionados[0] || '');
+              }
+              setModoVarios(activar);
+            }}
+            className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-blue-600 focus:ring-blue-500"
+          />
+          Extender acceso a varios empleados
         </label>
+
+        {modoVarios ? (
+          <fieldset disabled={cargando} className="max-h-44 space-y-2 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <legend className="px-1 text-xs font-semibold text-slate-300">Selecciona los empleados</legend>
+            {colaboradores.map((colaborador) => (
+              <label key={colaborador.id} className="flex items-center gap-2 text-xs text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={colaboradoresSeleccionados.includes(colaborador.id)}
+                  onChange={(evento) => {
+                    setColaboradoresSeleccionados((actuales) => (
+                      evento.target.checked
+                        ? [...actuales, colaborador.id]
+                        : actuales.filter((id) => id !== colaborador.id)
+                    ));
+                  }}
+                  className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-blue-600 focus:ring-blue-500"
+                />
+                <span>{colaborador.nombre_completo} · {colaborador.rol}</span>
+              </label>
+            ))}
+            {!cargando && !colaboradores.length && (
+              <p className="text-xs text-slate-400">No hay empleados activos disponibles.</p>
+            )}
+          </fieldset>
+        ) : (
+          <label className="block space-y-1 text-xs font-semibold text-slate-300">
+            Empleado
+            <select
+              required
+              value={colaboradorId}
+              onChange={(evento) => setColaboradorId(evento.target.value)}
+              disabled={cargando}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+            >
+              <option value="">{cargando ? 'Cargando empleados...' : 'Selecciona un empleado...'}</option>
+              {colaboradores.map((colaborador) => (
+                <option key={colaborador.id} value={colaborador.id}>
+                  {colaborador.nombre_completo} · {colaborador.rol}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className="block space-y-1 text-xs font-semibold text-slate-300">
           Acceso permitido hasta (hora de Colombia)
@@ -176,10 +219,10 @@ export default function ExtenderAccesoModal({ abierto, perfil, onClose, onGuarda
           </button>
           <button
             type="submit"
-            disabled={guardando || cargando || !colaboradores.length || Boolean(mensaje)}
+            disabled={guardando || cargando || !colaboradores.length}
             className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {guardando ? 'Guardando...' : mensaje ? 'Acceso extendido' : 'Extender acceso'}
+            {guardando ? 'Guardando...' : modoVarios ? 'Extender accesos' : 'Extender acceso'}
           </button>
         </div>
       </form>

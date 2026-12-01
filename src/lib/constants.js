@@ -6,6 +6,10 @@ export const DOMINIO_INTERNO = 'yikevstratos.local';
 
 export const ROLES = {
   SUPER_ADMIN: 'Super Admin',
+  ADMINISTRADOR: 'Administrador',
+  REPRESENTANTE_LEGAL: 'Representante Legal',
+  ADMINISTRATIVO: 'Administrativo',
+  CONTADOR: 'Contador',
   JEFE_TALLER: 'Jefe de Taller',
   PRODUCCION: 'Producción',
   INSTALADOR: 'Instalador',
@@ -151,7 +155,7 @@ export const TIPOS_PIEZA = [
   { valor: 'empaque', etiqueta: 'Empaque / sellante' },
 ];
 
-// Cómo se calcula el largo de corte de una pieza a partir del vano.
+// Cómo se calcula el largo de corte de una pieza a partir de las medidas totales.
 // Las fórmulas avanzadas de una línea se guardan en `formula_config`:
 //   { base, restarCm, dividir, referencia, angulo, ladoAngulo }
 // Ejemplos:
@@ -160,11 +164,11 @@ export const TIPOS_PIEZA = [
 //   barra toallera  -> { base: 'referencia', referencia: 'PV17 ancho', restarCm: 9 }
 export const FORMULAS_CORTE = [
   { valor: 'fijo', etiqueta: 'Cantidad fija (sin corte)' },
-  { valor: 'ancho', etiqueta: 'Ancho del vano' },
-  { valor: 'alto', etiqueta: 'Alto del vano' },
-  { valor: 'ancho_mitad', etiqueta: 'Ancho ÷ 2 (una hoja)' },
-  { valor: 'alto_mitad', etiqueta: 'Alto ÷ 2' },
-  { valor: 'perimetro', etiqueta: 'Perímetro (2 ancho + 2 alto)' },
+  { valor: 'ancho', etiqueta: 'Ancho total' },
+  { valor: 'alto', etiqueta: 'Alto total' },
+  { valor: 'ancho_mitad', etiqueta: 'Ancho total ÷ 2 (una hoja)' },
+  { valor: 'alto_mitad', etiqueta: 'Alto total ÷ 2' },
+  { valor: 'perimetro', etiqueta: 'Perímetro (2 ancho total + 2 alto total)' },
   { valor: 'referencia', etiqueta: 'Medida de otra pieza (referencia)' },
 ];
 
@@ -259,8 +263,18 @@ const normalizar = (rol) =>
 // Permisos derivados del organigrama del taller.
 export function permisosDe(rol) {
   const r = normalizar(rol);
-  const esAdmin = r.includes('admin') || r.includes('gerencia') || r.includes('super');
-  const esSuperAdmin = r === normalizar(ROLES.SUPER_ADMIN);
+  const esAdministrativo = r === normalizar(ROLES.ADMINISTRATIVO);
+  const esContador = r === normalizar(ROLES.CONTADOR);
+  const esRepresentanteLegal = r === normalizar(ROLES.REPRESENTANTE_LEGAL);
+  const esAdmin =
+    esRepresentanteLegal
+    || (
+      !esAdministrativo
+      && !esContador
+      && (r.includes('admin') || r.includes('gerencia') || r.includes('super'))
+    );
+  const rolSinSeparadores = r.replace(/[\s_-]/g, '');
+  const esSuperAdmin = ['superadmin', 'superadministrador'].includes(rolSinSeparadores);
   const esJefe = r.includes('jefe');
   const esProduccion = r.includes('produccion') || r.includes('taller') || r.includes('vidriero');
   const esInstalador = r.includes('instalador');
@@ -269,6 +283,9 @@ export function permisosDe(rol) {
   return {
     rol,
     esAdmin,
+    esAdministrativo,
+    esContador,
+    esRepresentanteLegal,
     esSuperAdmin,
     esJefe,
     esProduccion,
@@ -276,6 +293,8 @@ export function permisosDe(rol) {
     esBodega,
     // Gestión de personal, salarios y borrado de registros
     puedeAdministrar: esAdmin,
+    puedeGestionarPersonal: esAdmin || esAdministrativo,
+    puedeVerContabilidad: esAdmin || esContador,
     // Acceso a órdenes: administración, jefatura, producción e instalación
     puedeVerOrdenes: esAdmin || esJefe || esProduccion || esInstalador,
     // Asignación directa de visitas y aprobación de medición
@@ -327,6 +346,9 @@ export function permisosDe(rol) {
 // Se usa para filtrar notificaciones por grupo.
 export function categoriaRol(rol) {
   const r = normalizar(rol);
+  if (r === normalizar(ROLES.ADMINISTRATIVO)) return 'administrativo';
+  if (r === normalizar(ROLES.CONTADOR)) return 'contador';
+  if (r === normalizar(ROLES.REPRESENTANTE_LEGAL)) return 'admin';
   if (r.includes('admin') || r.includes('gerencia') || r.includes('super')) return 'admin';
   if (r.includes('jefe')) return 'jefe';
   if (r.includes('produccion') || r.includes('taller') || r.includes('vidriero')) return 'produccion';
@@ -338,6 +360,8 @@ export function categoriaRol(rol) {
 // Vista inicial según el rol
 export function vistaInicial(rol) {
   const p = permisosDe(rol);
+  if (p.esAdministrativo) return 'personal';
+  if (p.esContador) return 'contabilidad';
   if (p.esInstalador) return 'ordenes';
   if (p.esProduccion && !p.esAdmin) return 'ordenes';
   return 'dashboard';

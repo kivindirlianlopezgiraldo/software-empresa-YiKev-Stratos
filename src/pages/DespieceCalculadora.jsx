@@ -283,7 +283,7 @@ export default function DespieceCalculadora({ permisos }) {
 
           <div>
             <label htmlFor="calculadora-ancho" className="mb-1 block text-xs font-semibold text-slate-300">
-              Ancho (cm)
+              Ancho total (cm)
             </label>
             <input
               id="calculadora-ancho"
@@ -300,7 +300,7 @@ export default function DespieceCalculadora({ permisos }) {
 
           <div>
             <label htmlFor="calculadora-alto" className="mb-1 block text-xs font-semibold text-slate-300">
-              Alto (cm)
+              Alto total (cm)
             </label>
             <input
               id="calculadora-alto"

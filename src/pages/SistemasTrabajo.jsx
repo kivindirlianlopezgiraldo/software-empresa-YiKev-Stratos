@@ -101,7 +101,7 @@ const mensajeErrorMaterialManual = (error) => {
   return mensaje;
 };
 
-function EditorFilasMateriales({ filas, inventario, onCambiar, onAgregar, onQuitar }) {
+function EditorFilasMateriales({ filas, inventario, onCambiar, onQuitar }) {
   return (
     <div className="space-y-2">
       {filas.map((fila, indice) => (
@@ -180,13 +180,10 @@ function EditorFilasMateriales({ filas, inventario, onCambiar, onAgregar, onQuit
           </button>
         </div>
       ))}
-      <button
-        type="button"
-        onClick={onAgregar}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-[10px] font-bold text-blue-300 hover:bg-blue-500/20"
-      >
-        <Plus size={14} /> Agregar otro material
-      </button>
+      <p className="text-[10px] text-slate-500">
+        Al escribir un material en la última fila, aparece otra automáticamente. Todos se guardan
+        juntos al guardar el formulario.
+      </p>
     </div>
   );
 }
@@ -224,8 +221,7 @@ export default function SistemasTrabajo({ permisos }) {
   const [formulaLargo, setFormulaLargo] = useState(FORM_MATERIAL_VACIO.formula);
   const [descuentoMm, setDescuentoMm] = useState(FORM_MATERIAL_VACIO.descuento);
   const [mermaLinea, setMermaLinea] = useState(FORM_MATERIAL_VACIO.merma);
-  const [restarCm, setRestarCm] = useState(FORM_MATERIAL_VACIO.restarCm);
-  const [dividir, setDividir] = useState(FORM_MATERIAL_VACIO.dividir);
+  const [operacionesFormula, setOperacionesFormula] = useState([]);
   const [referencia, setReferencia] = useState(FORM_MATERIAL_VACIO.referencia);
   const [angulo, setAngulo] = useState(FORM_MATERIAL_VACIO.angulo);
   const [ladoAngulo, setLadoAngulo] = useState(FORM_MATERIAL_VACIO.ladoAngulo);
@@ -234,10 +230,17 @@ export default function SistemasTrabajo({ permisos }) {
   const [agregandoMaterial, setAgregandoMaterial] = useState(false);
 
   const contenedorSugerencias = useRef(null);
+  const formularioEdicionRef = useRef(null);
   const { alerta, mostrar, cerrar } = useToast();
   const confirmar = useConfirm();
 
   const puedeEditar = permisos ? permisos.puedeEditarSistemas : false;
+
+  useEffect(() => {
+    if (lineaEditando) {
+      formularioEdicionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [lineaEditando]);
 
   const consultarDatos = useCallback(async () => {
     const [resSistemas, resInventario] = await Promise.all([
@@ -431,11 +434,6 @@ export default function SistemasTrabajo({ permisos }) {
             .from('sistema_materiales')
             .insert(filasParaGuardar);
         errorMateriales = errorInsert;
-        if (!errorInsert) {
-            setFilasMateriales([nuevaFilaMaterial()]);
-        }
-      } else if (sistemaCreado) {
-        setFilasMateriales([nuevaFilaMaterial()]);
       }
 
       if (errorMateriales) {
@@ -445,6 +443,9 @@ export default function SistemasTrabajo({ permisos }) {
             'error',
         );
       } else {
+        setForm(FORM_SISTEMA_VACIO);
+        setSistemaEditando(null);
+        if (sistemaCreado) setFilasMateriales([nuevaFilaMaterial()]);
         mostrar(
             sistemaEditando ? '¡Actualizado!' : '¡Sistema Creado!',
             sistemaEditando
@@ -507,8 +508,7 @@ export default function SistemasTrabajo({ permisos }) {
     setFormulaLargo(FORM_MATERIAL_VACIO.formula);
     setDescuentoMm(FORM_MATERIAL_VACIO.descuento);
     setMermaLinea(FORM_MATERIAL_VACIO.merma);
-    setRestarCm(FORM_MATERIAL_VACIO.restarCm);
-    setDividir(FORM_MATERIAL_VACIO.dividir);
+    setOperacionesFormula([]);
     setReferencia(FORM_MATERIAL_VACIO.referencia);
     setAngulo(FORM_MATERIAL_VACIO.angulo);
     setLadoAngulo(FORM_MATERIAL_VACIO.ladoAngulo);
@@ -561,25 +561,28 @@ export default function SistemasTrabajo({ permisos }) {
       .slice(0, 25);
   }, [inventario, textoBusquedaMaterial]);
 
-  const agregarFilaMaterial = () => {
-    setFilasMateriales((filas) => [
-      ...filas,
-      nuevaFilaMaterial(),
-    ]);
-  };
-
   const cambiarFilaMaterial = (id, campo, valor) => {
-    setFilasMateriales((filas) =>
-      filas.map((fila) => (fila.id === id ? { ...fila, [campo]: valor } : fila)),
-    );
+    setFilasMateriales((filas) => {
+      const actualizadas = filas.map((fila) =>
+        fila.id === id ? { ...fila, [campo]: valor } : fila,
+      );
+      const ultima = actualizadas[actualizadas.length - 1];
+      if (campo === 'nombre' && ultima?.id === id && valor.trim()) {
+        actualizadas.push(nuevaFilaMaterial());
+      }
+      return actualizadas;
+    });
   };
 
   const quitarFilaMaterial = (id) => {
-    setFilasMateriales((filas) =>
-      filas.length === 1
-        ? [nuevaFilaMaterial()]
-        : filas.filter((fila) => fila.id !== id),
-    );
+    setFilasMateriales((filas) => {
+      const restantes = filas.filter((fila) => fila.id !== id);
+      if (restantes.length === 0) return [nuevaFilaMaterial()];
+      if (restantes[restantes.length - 1].nombre.trim()) {
+        restantes.push(nuevaFilaMaterial());
+      }
+      return restantes;
+    });
   };
 
   const guardarFilasMateriales = async (evento) => {
@@ -649,10 +652,23 @@ export default function SistemasTrabajo({ permisos }) {
     setCantidadRequerida(String(item.cantidad_requerida ?? 1));
     setTipoPieza(item.tipo_pieza || 'accesorio');
     setFormulaLargo(config.base || item.formula_largo || 'fijo');
-    setDescuentoMm(String(item.descuento_mm ?? 0));
+    setDescuentoMm(String(numero(item.descuento_mm ?? 0) / 10));
     setMermaLinea(String(item.merma_porcentaje ?? 0));
-    setRestarCm(String(config.restarCm ?? 0));
-    setDividir(String(config.dividir ?? 1));
+    setOperacionesFormula(
+      config.operaciones?.length
+        ? config.operaciones.map((operacion) => ({
+            tipo: operacion.tipo,
+            valor: String(operacion.valor ?? 0),
+          }))
+        : [
+            ...(config.restarCm > 0
+              ? [{ tipo: 'restar', valor: String(config.restarCm) }]
+              : []),
+            ...(config.dividir > 1
+              ? [{ tipo: 'dividir', valor: String(config.dividir) }]
+              : []),
+          ],
+    );
     setReferencia(config.referencia || '');
     setAngulo(String(config.angulo ?? 0));
     setLadoAngulo(config.ladoAngulo || '');
@@ -684,6 +700,18 @@ export default function SistemasTrabajo({ permisos }) {
 
     setAgregandoMaterial(true);
     try {
+      const operaciones = tipoPieza === 'perfil'
+        ? operacionesFormula
+            .map((operacion) => ({
+              tipo: operacion.tipo,
+              valor: Math.max(0, numero(operacion.valor, 0)),
+            }))
+            .filter((operacion) => operacion.valor > 0)
+        : [];
+      const restarOperaciones = operaciones
+        .filter((operacion) => operacion.tipo === 'restar')
+        .reduce((total, operacion) => total + operacion.valor, 0);
+      const dividirOperacion = operaciones.find((operacion) => operacion.tipo === 'dividir');
       const metadata = {
         material_id:
           materialSeleccionado?.id ||
@@ -700,8 +728,9 @@ export default function SistemasTrabajo({ permisos }) {
           tipoPieza === 'perfil'
             ? {
                 base: formulaLargo,
-                restarCm: Math.max(0, numero(restarCm, 0)),
-                dividir: Math.max(1, numero(dividir, 1) || 1),
+                restarCm: restarOperaciones,
+                dividir: Math.max(1, numero(dividirOperacion?.valor, 1) || 1),
+                operaciones,
                 referencia: formulaLargo === 'referencia' ? referencia.trim() : '',
                 angulo: Math.max(0, numero(angulo, 0)),
                 ladoAngulo: Math.max(0, numero(angulo, 0)) > 0 ? ladoAngulo : '',
@@ -710,13 +739,14 @@ export default function SistemasTrabajo({ permisos }) {
                 base: 'fijo',
                 restarCm: 0,
                 dividir: 1,
+                operaciones: [],
                 referencia: '',
                 angulo: 0,
                 ladoAngulo: '',
               },
         angulo_corte:
           tipoPieza === 'perfil' ? Math.max(0, numero(angulo, 0)) : 0,
-        descuento_mm: Math.max(0, numero(descuentoMm, 0)),
+        descuento_mm: Math.max(0, numero(descuentoMm, 0) * 10),
         merma_porcentaje: Math.max(0, numero(mermaLinea, 0)),
         es_vidrio: tipoPieza === 'vidrio',
       };
@@ -1086,15 +1116,14 @@ export default function SistemasTrabajo({ permisos }) {
                   Perfiles, vidrios y accesorios
                 </h3>
                 <p className="mt-1 text-[10px] text-slate-400">
-                  Agrega cada material en su propia fila y escribe cuántas unidades lleva. Usa
-                  “Agregar otro material” para añadir más campos.
+                  Escribe cada material y su cantidad. Al llenar la última fila aparece otra
+                  automáticamente; todos se guardan juntos al guardar el sistema.
                 </p>
               </div>
               <EditorFilasMateriales
                 filas={filasMateriales}
                 inventario={inventario}
                 onCambiar={cambiarFilaMaterial}
-                onAgregar={agregarFilaMaterial}
                 onQuitar={quitarFilaMaterial}
               />
             </section>
@@ -1153,7 +1182,7 @@ export default function SistemasTrabajo({ permisos }) {
         onClose={() => setModalMateriales(false)}
         icono={<Package size={20} />}
         titulo={sistemaSeleccionado ? `Materiales de: ${sistemaSeleccionado.nombre}` : 'Materiales'}
-        subtitulo="Agrega perfiles, vidrios, accesorios o empaques; define cantidad y fórmula de cada pieza."
+        subtitulo="Agrega perfiles, vidrios, accesorios o empaques en filas; al escribir uno nuevo aparece otra fila. Guarda todos juntos al final."
         ancho="max-w-2xl"
       >
         {puedeEditar && !lineaEditando && (
@@ -1165,7 +1194,6 @@ export default function SistemasTrabajo({ permisos }) {
               filas={filasMateriales}
               inventario={inventario}
               onCambiar={cambiarFilaMaterial}
-              onAgregar={agregarFilaMaterial}
               onQuitar={quitarFilaMaterial}
             />
 
@@ -1188,6 +1216,7 @@ export default function SistemasTrabajo({ permisos }) {
 
         {puedeEditar && lineaEditando && (
           <form
+            ref={formularioEdicionRef}
             onSubmit={agregarMaterial}
             className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800"
           >
@@ -1347,7 +1376,7 @@ export default function SistemasTrabajo({ permisos }) {
                   htmlFor="descuento-linea"
                   className="block text-[10px] font-semibold text-slate-400 mb-1"
                 >
-                  Descuento (mm)
+                  Descuento (cm)
                 </label>
                 <input
                   id="descuento-linea"
@@ -1382,42 +1411,88 @@ export default function SistemasTrabajo({ permisos }) {
             {tipoPieza === 'perfil' && (
               <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3 space-y-2">
                 <p className="text-[10px] uppercase tracking-wider font-bold text-cyan-400">
-                  Fórmula avanzada · (base − restar cm − descuento) ÷ dividir
+                  Fórmula avanzada · operaciones en el orden indicado
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div>
-                    <label
-                      htmlFor="restar-cm"
-                      className="block text-[10px] font-semibold text-slate-400 mb-1"
-                    >
-                      Restar (cm)
-                    </label>
-                    <input
-                      id="restar-cm"
-                      type="number"
-                      min="0"
-                      step="0.1"
-                      value={restarCm}
-                      onChange={(evento) => setRestarCm(evento.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-[11px] text-white font-mono focus:outline-none focus:border-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="dividir-linea"
-                      className="block text-[10px] font-semibold text-slate-400 mb-1"
-                    >
-                      Dividir entre
-                    </label>
-                    <input
-                      id="dividir-linea"
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={dividir}
-                      onChange={(evento) => setDividir(evento.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-[11px] text-white font-mono focus:outline-none focus:border-blue-500"
-                    />
+                  <div className="col-span-2 sm:col-span-4">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-semibold text-slate-400">
+                        Operaciones sobre la medida base
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOperacionesFormula((prev) => [
+                            ...prev,
+                            { tipo: 'restar', valor: '0' },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-cyan-500/20"
+                      >
+                        <Plus size={12} /> Operación
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {operacionesFormula.length === 0 ? (
+                        <p className="rounded-xl border border-dashed border-slate-800 px-3 py-2 text-[10px] text-slate-500">
+                          Sin ajustes adicionales. El corte usará la medida base.
+                        </p>
+                      ) : (
+                        operacionesFormula.map((operacion, indiceOperacion) => (
+                          <div
+                            key={`operacion-${indiceOperacion}`}
+                            className="grid grid-cols-[minmax(0,1fr)_90px_32px] gap-2"
+                          >
+                            <select
+                              value={operacion.tipo}
+                              onChange={(evento) =>
+                                setOperacionesFormula((prev) =>
+                                  prev.map((item, indice) =>
+                                    indice === indiceOperacion
+                                      ? { ...item, tipo: evento.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-[11px] text-white focus:outline-none focus:border-blue-500"
+                            >
+                              <option value="restar">Restar</option>
+                              <option value="sumar">Sumar</option>
+                              <option value="dividir">Dividir entre</option>
+                              <option value="multiplicar">Multiplicar por</option>
+                            </select>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.1"
+                              value={operacion.valor}
+                              onChange={(evento) =>
+                                setOperacionesFormula((prev) =>
+                                  prev.map((item, indice) =>
+                                    indice === indiceOperacion
+                                      ? { ...item, valor: evento.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-[11px] text-white font-mono focus:outline-none focus:border-blue-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOperacionesFormula((prev) =>
+                                  prev.filter((_, indice) => indice !== indiceOperacion),
+                                )
+                              }
+                              aria-label={`Quitar operación ${indiceOperacion + 1}`}
+                              className="inline-flex items-center justify-center rounded-lg text-red-400 hover:bg-red-500/10"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
                   <div>
                     <label
@@ -1474,8 +1549,8 @@ export default function SistemasTrabajo({ permisos }) {
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-500">
-                  Jamba 50/20: base alto, restar 1.3 cm, ángulo 5° en el lado del sillar.
-                  Horizontal: base ancho, restar 2.8 cm, dividir 2 (dos horizontales por ventana).
+                  Jamba 50/20: base alto total, restar 1.3 cm, ángulo 5° en el lado del sillar.
+                  Horizontal: base ancho total, restar 2.8 cm, dividir 2 (dos horizontales por ventana).
                   Barra toallera: fórmula “medida de otra pieza”, referencia “PV17 Ancho”, restar
                   9 cm.
                 </p>
@@ -1533,7 +1608,7 @@ export default function SistemasTrabajo({ permisos }) {
                           )}`
                         : ''}
                       {Number(item.descuento_mm) > 0
-                        ? ` · −${Number(item.descuento_mm)} mm`
+                        ? ` · −${Number(item.descuento_mm) / 10} cm`
                         : ''}
                       {Number(item.merma_porcentaje) > 0
                         ? ` · merma ${Number(item.merma_porcentaje)}%`

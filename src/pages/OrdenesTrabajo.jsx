@@ -2463,7 +2463,7 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
                       htmlFor={`item-ancho-${item.key}`}
                       className="block text-[10px] text-slate-400 mb-1"
                     >
-                      Ancho (cm) *
+                      Ancho total (cm) *
                     </label>
                     <input
                       id={`item-ancho-${item.key}`}
@@ -2480,7 +2480,7 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
                       htmlFor={`item-alto-${item.key}`}
                       className="block text-[10px] text-slate-400 mb-1"
                     >
-                      Alto (cm) *
+                      Alto total (cm) *
                     </label>
                     <input
                       id={`item-alto-${item.key}`}
@@ -3061,7 +3061,7 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
                     </select>
                   </label>
                   <label className="text-[10px] text-slate-400">
-                    Ancho (cm) *
+                    Ancho total (cm) *
                     <input
                       type="number"
                       min="0.1"
@@ -3074,7 +3074,7 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
                     />
                   </label>
                   <label className="text-[10px] text-slate-400">
-                    Alto (cm) *
+                    Alto total (cm) *
                     <input
                       type="number"
                       min="0.1"

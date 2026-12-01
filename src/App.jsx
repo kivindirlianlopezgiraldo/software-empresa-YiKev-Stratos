@@ -11,11 +11,13 @@ import {
   HardHat,
   Layers,
   LayoutDashboard,
+  Landmark,
   LogOut,
   Menu,
   ShieldAlert,
   UserCheck,
   Users,
+  Wallet,
   Wrench,
   X,
 } from 'lucide-react';
@@ -43,6 +45,8 @@ import OrdenesTrabajo from './pages/OrdenesTrabajo';
 import SistemasTrabajo from './pages/SistemasTrabajo';
 import PruebasSistema from './pages/PruebasSistema';
 import DespieceCalculadora from './pages/DespieceCalculadora';
+import AdministracionPersonal from './pages/AdministracionPersonal';
+import Contabilidad from './pages/Contabilidad';
 
 const ExtenderAccesoModal = lazy(() => import('./components/ExtenderAccesoModal'));
 
@@ -90,10 +94,22 @@ const MENU = [
     permitido: (p) => p.puedeVerInventario,
   },
   {
+    id: 'contabilidad',
+    etiqueta: 'Contabilidad',
+    Icono: Landmark,
+    permitido: (p) => p.puedeVerContabilidad,
+  },
+  {
+    id: 'personal',
+    etiqueta: 'Administración de personal',
+    Icono: Wallet,
+    permitido: (p) => p.puedeGestionarPersonal,
+  },
+  {
     id: 'colaboradores',
     etiqueta: 'Empleados',
     Icono: Users,
-    permitido: (p) => p.puedeAdministrar,
+    permitido: (p) => p.puedeGestionarPersonal,
   },
   {
     id: 'clientes',
@@ -247,7 +263,8 @@ export default function App() {
 
   const permisos = useMemo(() => permisosDe(perfil?.rol), [perfil?.rol]);
   const cuentaInactiva = Boolean(perfil && perfil.activo === false);
-  const rolExentoHorario = permisos.esAdmin || permisos.esJefe;
+  const rolExentoHorario =
+    !permisos.esAdministrativo && (permisos.esAdmin || permisos.esJefe);
   const usuarioId = session?.user?.id;
   const extensionVerificada = rolExentoHorario || extensionHorario.verificadaUsuario === usuarioId;
   const extensionActiva =
@@ -331,7 +348,15 @@ export default function App() {
   }, [usuarioId, perfil?.id, rolExentoHorario, horarioAbierto, extensionVerificada]);
 
   const menuVisible = useMemo(
-    () => (cuentaInactiva ? [] : MENU.filter((item) => item.permitido(permisos))),
+    () => (cuentaInactiva
+      ? []
+      : MENU.filter((item) => (
+        permisos.esAdministrativo
+          ? ['personal', 'colaboradores', 'notificaciones', 'perfil'].includes(item.id)
+          : permisos.esContador
+            ? ['contabilidad', 'notificaciones', 'perfil'].includes(item.id)
+            : item.permitido(permisos)
+      ))),
     [cuentaInactiva, permisos],
   );
 
@@ -676,7 +701,7 @@ export default function App() {
             </span>
           </button>
 
-          {(permisos.esAdmin || permisos.esJefe) && (
+          {!permisos.esAdministrativo && (permisos.esAdmin || permisos.esJefe) && (
             <button
               type="button"
               onClick={() => setModalExtensionHorario(true)}
@@ -808,6 +833,12 @@ export default function App() {
                 <Herramientas perfil={perfil} permisos={permisos} />
               )}
               {vistaEfectiva === 'inventario' && <Inventario permisos={permisos} />}
+              {vistaEfectiva === 'personal' && permisos.puedeGestionarPersonal && (
+                <AdministracionPersonal perfil={perfil} />
+              )}
+              {vistaEfectiva === 'contabilidad' && permisos.puedeVerContabilidad && (
+                <Contabilidad perfil={perfil} permisos={permisos} />
+              )}
               {vistaEfectiva === 'colaboradores' && <Colaboradores perfil={perfil} />}
               {vistaEfectiva === 'clientes' && <Clientes perfil={perfil} />}
               {vistaEfectiva === 'empresa' && <Empresa perfil={perfil} />}
@@ -836,7 +867,7 @@ export default function App() {
           ...contextoChatEmpleado,
         }}
       />
-      {(permisos.esAdmin || permisos.esJefe) && modalExtensionHorario ? (
+      {!permisos.esAdministrativo && (permisos.esAdmin || permisos.esJefe) && modalExtensionHorario ? (
         <Suspense fallback={null}>
           <ExtenderAccesoModal
             abierto

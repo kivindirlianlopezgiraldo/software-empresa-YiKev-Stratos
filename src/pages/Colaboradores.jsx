@@ -25,6 +25,7 @@ import {
   TALLAS,
   TALLAS_CALZADO,
   TIPOS_CONTRATO,
+  permisosDe,
   rolLegible,
 } from '../lib/constants';
 import { crearUsuarioAuth } from '../lib/auth';
@@ -52,6 +53,9 @@ const FORM_VACIO = {
   tipoContrato: '',
   fechaIngreso: '',
   salario: '',
+  descuentoSaludBase: '0',
+  descuentoPensionBase: '0',
+  otrosDescuentosBase: '0',
   activo: true,
   eps: '',
   arl: '',
@@ -63,13 +67,13 @@ const FORM_VACIO = {
   notas: '',
 };
 
-const MENSAJE_MIGRACION =
-  ' Falta aplicar la migración 003_admin_empresa.sql en Supabase para guardar los datos ampliados.';
-
 function conAyudaMigracion(mensaje) {
-  return /column|schema cache|does not exist|no existe/i.test(mensaje)
-    ? `${mensaje}${MENSAJE_MIGRACION}`
-    : mensaje;
+  if (!/column|schema cache|does not exist|no existe/i.test(mensaje)) return mensaje;
+
+  const migracion = /descuento_(salud|pension)_base|otros_descuentos_base/i.test(mensaje)
+    ? '023_administrativo_gestion_personal.sql'
+    : '003_admin_empresa.sql';
+  return `${mensaje} Falta aplicar la migración ${migracion} en Supabase y actualizar la caché del esquema.`;
 }
 
 function Campo({ id, etiqueta, ayuda, children }) {
@@ -122,6 +126,9 @@ function desdeFila(colaborador) {
     tipoContrato: colaborador.tipo_contrato || '',
     fechaIngreso: colaborador.fecha_ingreso || '',
     salario: colaborador.salario ? formatMiles(colaborador.salario) : '',
+    descuentoSaludBase: formatMiles(colaborador.descuento_salud_base || 0),
+    descuentoPensionBase: formatMiles(colaborador.descuento_pension_base || 0),
+    otrosDescuentosBase: formatMiles(colaborador.otros_descuentos_base || 0),
     activo: colaborador.activo !== false,
     eps: colaborador.eps || '',
     arl: colaborador.arl || '',
@@ -135,6 +142,13 @@ function desdeFila(colaborador) {
 }
 
 export default function Colaboradores({ perfil }) {
+  const permisos = permisosDe(perfil?.rol);
+  const rolesDisponibles = ROLES_LIST.filter((rol) => {
+    const permisosRol = permisosDe(rol);
+    if (!permisos.esSuperAdmin && permisosRol.esSuperAdmin) return false;
+    if (!permisos.esAdmin && permisosRol.esRepresentanteLegal) return false;
+    return !permisos.esAdministrativo || !permisosRol.esAdministrativo;
+  });
   const [colaboradores, setColaboradores] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
@@ -156,6 +170,9 @@ export default function Colaboradores({ perfil }) {
 
   const { alerta, mostrar, cerrar } = useToast();
   const confirmar = useConfirm();
+  const opcionesRol = rolesDisponibles.includes(form.rol)
+    ? rolesDisponibles
+    : [form.rol, ...rolesDisponibles];
 
   const consultarColaboradores = useCallback(async () => {
     const { data, error: errorConsulta } = await supabase
@@ -205,7 +222,7 @@ export default function Colaboradores({ perfil }) {
 
   const restablecerContrasena = async (evento) => {
     evento.preventDefault();
-    if (!colaboradorContrasena || perfil?.rol !== ROLES.SUPER_ADMIN) return;
+    if (!colaboradorContrasena || !permisosDe(perfil?.rol).esSuperAdmin) return;
 
     if (nuevaContrasena.length < 8) {
       setErrorContrasena('La nueva contraseña debe tener al menos 8 caracteres.');
@@ -289,10 +306,14 @@ export default function Colaboradores({ perfil }) {
       const nombre = form.nombreCompleto.trim();
       const documento = soloDigitos(form.documento);
       const salario = parseCOP(form.salario);
+      const descuentoSaludBase = parseCOP(form.descuentoSaludBase);
+      const descuentoPensionBase = parseCOP(form.descuentoPensionBase);
+      const otrosDescuentosBase = parseCOP(form.otrosDescuentosBase);
       const emailPersonal = form.emailPersonal.trim();
 
       if (!nombre) throw new Error('El nombre completo es obligatorio.');
       if (!documento) throw new Error('El número de documento es obligatorio.');
+      if (salario <= 0) throw new Error('El salario base mensual debe ser mayor que cero.');
       if (!editando && form.password.trim().length < 6) {
         throw new Error('La contraseña debe tener al menos 6 caracteres.');
       }
@@ -322,6 +343,9 @@ export default function Colaboradores({ perfil }) {
         tipo_contrato: form.tipoContrato || null,
         fecha_ingreso: form.fechaIngreso || null,
         salario,
+        descuento_salud_base: descuentoSaludBase,
+        descuento_pension_base: descuentoPensionBase,
+        otros_descuentos_base: otrosDescuentosBase,
         rol: form.rol,
         activo: form.activo,
         eps: form.eps.trim(),
@@ -420,7 +444,7 @@ export default function Colaboradores({ perfil }) {
       titulo: 'Eliminar acceso del colaborador',
       mensaje:
         `¿Eliminar el acceso de "${colaborador.nombre_completo}"?\n\n` +
-        'Se borrará su perfil y dejará de ver datos del sistema. ' +
+        'Se borrará su perfil y dejará de ver datos del sistema. Si tiene registros laborales vinculados, desactívalo para conservar el historial. ' +
         'La cuenta de autenticación debe eliminarse desde el panel de Supabase.',
       confirmarTexto: 'Eliminar acceso',
     });
@@ -436,7 +460,12 @@ export default function Colaboradores({ perfil }) {
       mostrar('Perfil Eliminado', `Se eliminó el perfil de ${colaborador.nombre_completo}.`, 'exito');
       refrescar();
     } catch (err) {
-      mostrar('Error al eliminar', err.message);
+      mostrar(
+        'Error al eliminar',
+        err.code === '23503'
+          ? 'Este trabajador tiene registros vinculados y no se puede borrar sin perder su historial. Desactiva su cuenta para conservar los registros.'
+          : err.message,
+      );
     }
   };
 
@@ -714,7 +743,7 @@ export default function Colaboradores({ perfil }) {
                           >
                             <Edit2 size={14} />
                           </button>
-                          {perfil?.rol === ROLES.SUPER_ADMIN && (
+                          {permisosDe(perfil?.rol).esSuperAdmin && (
                             <button
                               type="button"
                               onClick={() => {
@@ -807,6 +836,9 @@ export default function Colaboradores({ perfil }) {
               <Dato etiqueta="Fecha de ingreso" valor={formatFecha(ficha.fecha_ingreso)} />
               <Dato etiqueta="Tipo de contrato" valor={ficha.tipo_contrato} />
               <Dato etiqueta="Salario" valor={formatCOP(ficha.salario)} mono />
+              <Dato etiqueta="Descuento base de salud" valor={formatCOP(ficha.descuento_salud_base)} mono />
+              <Dato etiqueta="Descuento base de pensión" valor={formatCOP(ficha.descuento_pension_base)} mono />
+              <Dato etiqueta="Otros descuentos base" valor={formatCOP(ficha.otros_descuentos_base)} mono />
               <Dato etiqueta="EPS" valor={ficha.eps} />
               <Dato etiqueta="ARL" valor={ficha.arl} />
               <Dato
@@ -1085,7 +1117,7 @@ export default function Colaboradores({ perfil }) {
                 onChange={(evento) => actualizarCampo('rol', evento.target.value)}
                 className={claseInput}
               >
-                {ROLES_LIST.map((rol) => (
+                {opcionesRol.map((rol) => (
                   <option key={rol} value={rol}>
                     {rol}
                   </option>
@@ -1150,6 +1182,51 @@ export default function Colaboradores({ perfil }) {
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-7 pr-4 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-blue-500"
                 />
               </div>
+            </Campo>
+
+            <Campo id="colab-descuento-salud-base" etiqueta="Descuento base de salud (COP)">
+              <input
+                id="colab-descuento-salud-base"
+                type="text"
+                inputMode="numeric"
+                value={form.descuentoSaludBase}
+                onChange={(evento) => {
+                  const numero = parseCOP(evento.target.value);
+                  actualizarCampo('descuentoSaludBase', formatMiles(numero));
+                }}
+                placeholder="0"
+                className={`${claseInput} font-mono`}
+              />
+            </Campo>
+
+            <Campo id="colab-descuento-pension-base" etiqueta="Descuento base de pensión (COP)">
+              <input
+                id="colab-descuento-pension-base"
+                type="text"
+                inputMode="numeric"
+                value={form.descuentoPensionBase}
+                onChange={(evento) => {
+                  const numero = parseCOP(evento.target.value);
+                  actualizarCampo('descuentoPensionBase', formatMiles(numero));
+                }}
+                placeholder="0"
+                className={`${claseInput} font-mono`}
+              />
+            </Campo>
+
+            <Campo id="colab-otros-descuentos-base" etiqueta="Otros descuentos base (COP)">
+              <input
+                id="colab-otros-descuentos-base"
+                type="text"
+                inputMode="numeric"
+                value={form.otrosDescuentosBase}
+                onChange={(evento) => {
+                  const numero = parseCOP(evento.target.value);
+                  actualizarCampo('otrosDescuentosBase', formatMiles(numero));
+                }}
+                placeholder="0"
+                className={`${claseInput} font-mono`}
+              />
             </Campo>
 
             <div className="flex items-end">

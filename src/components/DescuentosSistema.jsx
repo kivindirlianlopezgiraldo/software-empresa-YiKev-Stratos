@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, Calculator, Lock, Save, Trash2 } from 'lucide-react';
+import { AlertCircle, Calculator, Lock, Plus, Save, Trash2 } from 'lucide-react';
 
 import { supabase } from '../lib/supabase';
 import { FORMULAS_CORTE } from '../lib/constants';
@@ -39,7 +39,17 @@ const borradorDe = (linea) => {
     base: config.base || linea.formula_largo || 'fijo',
     restarCm: String(config.restarCm ?? 0),
     dividir: String(config.dividir ?? 1),
-    descuentoMm: String(linea.descuento_mm ?? 0),
+    operaciones: (config.operaciones?.length
+      ? config.operaciones
+      : [
+          ...(config.restarCm > 0 ? [{ tipo: 'restar', valor: config.restarCm }] : []),
+          ...(config.dividir > 1 ? [{ tipo: 'dividir', valor: config.dividir }] : []),
+        ]
+    ).map((operacion) => ({
+      tipo: operacion.tipo,
+      valor: String(operacion.valor ?? 0),
+    })),
+    descuentoCm: String(numero(linea.descuento_mm ?? 0) / 10),
     merma: String(linea.merma_porcentaje ?? 0),
     angulo: String(config.angulo ?? 0),
     ladoAngulo: config.ladoAngulo || '',
@@ -134,6 +144,38 @@ export default function DescuentosSistema({
     }));
   };
 
+  const cambiarOperacion = (id, indice, campo, valor) => {
+    setBorradores((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id],
+        operaciones: prev[id].operaciones.map((operacion, i) =>
+          i === indice ? { ...operacion, [campo]: valor } : operacion,
+        ),
+      },
+    }));
+  };
+
+  const agregarOperacion = (id) => {
+    setBorradores((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id],
+        operaciones: [...prev[id].operaciones, { tipo: 'restar', valor: '0' }],
+      },
+    }));
+  };
+
+  const quitarOperacion = (id, indice) => {
+    setBorradores((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id],
+        operaciones: prev[id].operaciones.filter((_, i) => i !== indice),
+      },
+    }));
+  };
+
   const recetaConBorradores = useMemo(
     () =>
       materiales.map((linea) => {
@@ -141,15 +183,30 @@ export default function DescuentosSistema({
         if (!borrador) return linea;
 
         const esPerfil = linea.tipo_pieza === 'perfil';
+        const operaciones = esPerfil
+          ? borrador.operaciones
+              .map((operacion) => ({
+                tipo: operacion.tipo,
+                valor: numero(operacion.valor, 0),
+              }))
+              .filter((operacion) => operacion.valor > 0)
+          : [];
+        const restarOperaciones = operaciones
+          .filter((operacion) => operacion.tipo === 'restar')
+          .reduce((total, operacion) => total + operacion.valor, 0);
+        const dividirOperacion = operaciones.find((operacion) => operacion.tipo === 'dividir');
         return {
           ...linea,
-          descuento_mm: Math.max(0, numero(borrador.descuentoMm, 0)),
+          descuento_mm: Math.max(0, numero(borrador.descuentoCm, 0) * 10),
           merma_porcentaje: Math.max(0, numero(borrador.merma, 0)),
           formula_largo: esPerfil ? borrador.base : 'fijo',
           formula_config: {
             base: esPerfil ? borrador.base : 'fijo',
-            restarCm: esPerfil ? Math.max(0, numero(borrador.restarCm, 0)) : 0,
-            dividir: esPerfil ? Math.max(1, numero(borrador.dividir, 1) || 1) : 1,
+            restarCm: esPerfil ? restarOperaciones : 0,
+            dividir: esPerfil
+              ? Math.max(1, numero(dividirOperacion?.valor, 1) || 1)
+              : 1,
+            operaciones,
             referencia:
               esPerfil && borrador.base === 'referencia'
                 ? String(borrador.referencia || '').trim()
@@ -298,14 +355,29 @@ export default function DescuentosSistema({
     setGuardandoId(linea.id);
     try {
       const esPerfil = linea.tipo_pieza === 'perfil';
+      const operaciones = esPerfil
+        ? borrador.operaciones
+            .map((operacion) => ({
+              tipo: operacion.tipo,
+              valor: numero(operacion.valor, 0),
+            }))
+            .filter((operacion) => operacion.valor > 0)
+        : [];
+      const restarOperaciones = operaciones
+        .filter((operacion) => operacion.tipo === 'restar')
+        .reduce((total, operacion) => total + operacion.valor, 0);
+      const dividirOperacion = operaciones.find((operacion) => operacion.tipo === 'dividir');
       const datos = {
-        descuento_mm: 0,
-        merma_porcentaje: 0,
+        descuento_mm: esPerfil ? Math.max(0, numero(borrador.descuentoCm, 0) * 10) : 0,
+        merma_porcentaje: Math.max(0, numero(borrador.merma, 0)),
         formula_largo: esPerfil ? borrador.base : 'fijo',
         formula_config: {
           base: esPerfil ? borrador.base : 'fijo',
-          restarCm: esPerfil ? Math.max(0, numero(borrador.restarCm, 0)) : 0,
-          dividir: esPerfil ? Math.max(1, numero(borrador.dividir, 1) || 1) : 1,
+          restarCm: esPerfil ? restarOperaciones : 0,
+          dividir: esPerfil
+            ? Math.max(1, numero(dividirOperacion?.valor, 1) || 1)
+            : 1,
+          operaciones,
           referencia:
             esPerfil && borrador.base === 'referencia'
               ? String(borrador.referencia || '').trim()
@@ -313,7 +385,11 @@ export default function DescuentosSistema({
           angulo: esPerfil ? Math.max(0, numero(borrador.angulo, 0)) : 0,
           ladoAngulo:
             esPerfil && numero(borrador.angulo, 0) > 0 ? borrador.ladoAngulo || '' : '',
-          descuentosAdicionalesMm: [],
+          descuentosAdicionalesMm: esPerfil
+            ? borrador.descuentosAdicionalesMm.map((descuento) =>
+                Math.max(0, numero(descuento, 0)),
+              )
+            : [],
         },
         angulo_corte: esPerfil ? Math.max(0, numero(borrador.angulo, 0)) : 0,
       };
@@ -331,8 +407,7 @@ export default function DescuentosSistema({
 
       const usaAvanzado =
         esPerfil &&
-        (numero(borrador.restarCm, 0) > 0 ||
-          numero(borrador.dividir, 1) > 1 ||
+        (operaciones.length > 0 ||
           numero(borrador.angulo, 0) > 0 ||
           borrador.descuentosAdicionalesMm.some((descuento) => numero(descuento, 0) > 0) ||
           (borrador.base === 'referencia' && Boolean(String(borrador.referencia || '').trim())));
@@ -434,7 +509,7 @@ export default function DescuentosSistema({
         <div className="grid max-w-md grid-cols-2 gap-2">
           <div>
             <label htmlFor="muestra-ancho" className={CLASE_ETIQUETA}>
-              Ancho del vano (cm)
+              Ancho total (cm)
             </label>
             <input
               id="muestra-ancho"
@@ -448,7 +523,7 @@ export default function DescuentosSistema({
           </div>
           <div>
             <label htmlFor="muestra-alto" className={CLASE_ETIQUETA}>
-              Alto del vano (cm)
+              Alto total (cm)
             </label>
             <input
               id="muestra-alto"
@@ -471,8 +546,8 @@ export default function DescuentosSistema({
               Fórmulas por perfil
             </p>
             <p className="text-[10px] text-slate-500">
-              Fórmula: (medida base − restar cm) ÷ dividir. Configura cada perfil según el
-              sistema.
+              Las operaciones se aplican en orden: sumar, restar, multiplicar o dividir. Puedes
+              combinarlas y revisar el resultado en la muestra antes de guardar.
             </p>
           </div>
           <span className="text-[10px] font-mono text-slate-500">
@@ -539,38 +614,114 @@ export default function DescuentosSistema({
                           </select>
                         </div>
                         <div>
-                          <label className={CLASE_ETIQUETA} htmlFor={`restar-${linea.id}`}>
-                            Restar (cm)
+                          <label className={CLASE_ETIQUETA} htmlFor={`descuento-${linea.id}`}>
+                            Descuento (cm)
                           </label>
                           <input
-                            id={`restar-${linea.id}`}
+                            id={`descuento-${linea.id}`}
                             type="number"
                             min="0"
                             step="0.1"
-                            value={borrador.restarCm}
+                            value={borrador.descuentoCm}
                             onChange={(evento) =>
-                              cambiarBorrador(linea.id, 'restarCm', evento.target.value)
+                              cambiarBorrador(linea.id, 'descuentoCm', evento.target.value)
                             }
                             disabled={!puedeEditar}
                             className={CLASE_INPUT}
                           />
                         </div>
                         <div>
-                          <label className={CLASE_ETIQUETA} htmlFor={`dividir-${linea.id}`}>
-                            Dividir entre
+                          <label className={CLASE_ETIQUETA} htmlFor={`merma-${linea.id}`}>
+                            Merma (%)
                           </label>
                           <input
-                            id={`dividir-${linea.id}`}
+                            id={`merma-${linea.id}`}
                             type="number"
-                            min="1"
-                            step="1"
-                            value={borrador.dividir}
+                            min="0"
+                            step="0.1"
+                            value={borrador.merma}
                             onChange={(evento) =>
-                              cambiarBorrador(linea.id, 'dividir', evento.target.value)
+                              cambiarBorrador(linea.id, 'merma', evento.target.value)
                             }
                             disabled={!puedeEditar}
                             className={CLASE_INPUT}
                           />
+                        </div>
+                        <div className="col-span-2 sm:col-span-4 lg:col-span-6">
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <p className={CLASE_ETIQUETA}>
+                              Operaciones sobre la medida base
+                            </p>
+                            {puedeEditar && (
+                              <button
+                                type="button"
+                                onClick={() => agregarOperacion(linea.id)}
+                                className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[9px] font-bold text-cyan-300 hover:bg-cyan-500/20"
+                              >
+                                <Plus size={11} /> Operación
+                              </button>
+                            )}
+                          </div>
+                          <div className="space-y-1.5">
+                            {borrador.operaciones.length === 0 ? (
+                              <p className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-[10px] text-slate-500">
+                                Sin ajustes adicionales. El corte usará la medida base.
+                              </p>
+                            ) : (
+                              borrador.operaciones.map((operacion, indiceOperacion) => (
+                                <div
+                                  key={`${linea.id}-operacion-${indiceOperacion}`}
+                                  className="grid grid-cols-[minmax(0,1fr)_90px_32px] items-center gap-1.5"
+                                >
+                                  <select
+                                    aria-label={`Operación ${indiceOperacion + 1}`}
+                                    value={operacion.tipo}
+                                    onChange={(evento) =>
+                                      cambiarOperacion(
+                                        linea.id,
+                                        indiceOperacion,
+                                        'tipo',
+                                        evento.target.value,
+                                      )
+                                    }
+                                    disabled={!puedeEditar}
+                                    className={CLASE_INPUT}
+                                  >
+                                    <option value="restar">Restar</option>
+                                    <option value="sumar">Sumar</option>
+                                    <option value="dividir">Dividir entre</option>
+                                    <option value="multiplicar">Multiplicar por</option>
+                                  </select>
+                                  <input
+                                    aria-label={`Valor de operación ${indiceOperacion + 1}`}
+                                    type="number"
+                                    min="0"
+                                    step="0.1"
+                                    value={operacion.valor}
+                                    onChange={(evento) =>
+                                      cambiarOperacion(
+                                        linea.id,
+                                        indiceOperacion,
+                                        'valor',
+                                        evento.target.value,
+                                      )
+                                    }
+                                    disabled={!puedeEditar}
+                                    className={CLASE_INPUT}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => quitarOperacion(linea.id, indiceOperacion)}
+                                    aria-label={`Quitar operación ${indiceOperacion + 1}`}
+                                    disabled={!puedeEditar}
+                                    className="inline-flex h-8 items-center justify-center rounded-md text-red-400 hover:bg-red-500/10 disabled:opacity-40"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              ))
+                            )}
+                          </div>
                         </div>
                         <div>
                           <label className={CLASE_ETIQUETA} htmlFor={`angulo-${linea.id}`}>

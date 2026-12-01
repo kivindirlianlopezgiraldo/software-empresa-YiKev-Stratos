@@ -20,6 +20,15 @@ const CASOS_ROL = [
     },
   },
   {
+    rol: 'Super Administrador',
+    esperado: {
+      esSuperAdmin: true,
+      esAdministrativo: false,
+      puedeAdministrar: true,
+      puedeGestionarPersonal: true,
+    },
+  },
+  {
     rol: ROLES.JEFE_TALLER,
     esperado: {
       esSuperAdmin: false,
@@ -101,11 +110,51 @@ const CASOS_ROL = [
     },
   },
   {
-    rol: 'Administrador',
+    rol: ROLES.ADMINISTRADOR,
     esperado: {
+      esAdmin: true,
       esSuperAdmin: false,
       puedeAdministrar: true,
+      puedeGestionarPersonal: true,
       puedeVerDashboard: true,
+    },
+  },
+  {
+    rol: ROLES.ADMINISTRATIVO,
+    esperado: {
+      esAdministrativo: true,
+      esAdmin: false,
+      esSuperAdmin: false,
+      puedeAdministrar: false,
+      puedeGestionarPersonal: true,
+      puedeVerDashboard: false,
+    },
+  },
+  {
+    rol: ROLES.CONTADOR,
+    esperado: {
+      esContador: true,
+      esAdmin: false,
+      esAdministrativo: false,
+      esSuperAdmin: false,
+      puedeAdministrar: false,
+      puedeGestionarPersonal: false,
+      puedeVerContabilidad: true,
+      puedeVerDashboard: false,
+    },
+  },
+  {
+    rol: ROLES.REPRESENTANTE_LEGAL,
+    esperado: {
+      esRepresentanteLegal: true,
+      esAdmin: true,
+      esSuperAdmin: false,
+      puedeAdministrar: true,
+      puedeGestionarPersonal: true,
+      puedeVerContabilidad: true,
+      puedeVerDashboard: true,
+      puedeVerOrdenes: true,
+      puedeEditarSistemas: true,
     },
   },
   {

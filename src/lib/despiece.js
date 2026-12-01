@@ -143,20 +143,38 @@ export function configuracionFormula(linea = {}) {
       angulo: num(linea.angulo_corte ?? linea.anguloCorte),
       ladoAngulo: '',
       descuentosAdicionalesMm: [],
+      operaciones: [],
     };
+  }
+
+  const restarCm = Math.max(0, num(crudo.restarCm ?? crudo.restar_cm));
+  const dividir = Math.max(1, num(crudo.dividir ?? crudo.divisor, 1) || 1);
+  let operaciones = Array.isArray(crudo.operaciones)
+    ? crudo.operaciones
+        .filter((operacion) => ['sumar', 'restar', 'multiplicar', 'dividir'].includes(operacion?.tipo))
+        .map((operacion) => ({
+          tipo: operacion.tipo,
+          valor: num(operacion.valor, 0),
+        }))
+    : [];
+
+  if (operaciones.length === 0) {
+    if (restarCm > 0) operaciones.push({ tipo: 'restar', valor: restarCm });
+    if (dividir > 1) operaciones.push({ tipo: 'dividir', valor: dividir });
   }
 
   return {
     avanzada: true,
     base: crudo.base || 'ancho',
-    restarCm: Math.max(0, num(crudo.restarCm ?? crudo.restar_cm)),
-    dividir: Math.max(1, num(crudo.dividir ?? crudo.divisor, 1) || 1),
+    restarCm,
+    dividir,
     referencia: String(crudo.referencia || '').trim(),
     angulo: num(crudo.angulo ?? linea.angulo_corte ?? linea.anguloCorte),
     ladoAngulo: String(crudo.ladoAngulo ?? crudo.lado_angulo ?? '').trim(),
     descuentosAdicionalesMm: Array.isArray(crudo.descuentosAdicionalesMm)
       ? crudo.descuentosAdicionalesMm.map((descuento) => Math.max(0, num(descuento)))
       : [],
+    operaciones,
   };
 }
 
@@ -169,8 +187,24 @@ export function describirFormula(formula, config) {
       ? `Medida de ${config.referencia || 'otra pieza'}`
       : etiquetaFormula(config.base);
 
-  if (config.restarCm) texto += ` − ${config.restarCm} cm`;
-  if (config.dividir > 1) texto = `(${texto}) ÷ ${config.dividir}`;
+  if (config.operaciones?.length) {
+      config.operaciones.forEach((operacion) => {
+        const valor = num(operacion.valor);
+        if (!valor) return;
+        const simbolo =
+          operacion.tipo === 'sumar'
+            ? '+'
+            : operacion.tipo === 'restar'
+              ? '−'
+              : operacion.tipo === 'multiplicar'
+                ? '×'
+                : '÷';
+        texto += ` ${simbolo} ${valor}`;
+      });
+  } else {
+      if (config.restarCm) texto += ` − ${config.restarCm} cm`;
+      if (config.dividir > 1) texto = `(${texto}) ÷ ${config.dividir}`;
+  }
   if (config.angulo) {
     texto += ` · ${config.angulo}°`;
     if (config.ladoAngulo) texto += ` lado ${config.ladoAngulo}`;
@@ -244,9 +278,24 @@ function largoCorteDeFormula(config, anchoCm, altoCm, referenciaCm, descuentoMm)
     baseCm = largoBaseCm(config.base, anchoCm, altoCm);
   }
 
-  const restarCm = config.avanzada ? config.restarCm : 0;
-  const divisor = config.avanzada ? config.dividir : 1;
-  return limite((baseCm - restarCm) / Math.max(1, divisor));
+  let resultado = baseCm;
+
+  if (config.avanzada && config.operaciones?.length) {
+    config.operaciones.forEach((operacion) => {
+      const valor = num(operacion.valor);
+      if (!Number.isFinite(valor) || valor === 0) return;
+      if (operacion.tipo === 'sumar') resultado += valor;
+      if (operacion.tipo === 'restar') resultado -= valor;
+      if (operacion.tipo === 'multiplicar') resultado *= valor;
+      if (operacion.tipo === 'dividir') resultado /= Math.max(1, valor);
+    });
+  } else if (config.avanzada) {
+    resultado -= config.restarCm;
+    resultado /= Math.max(1, config.dividir);
+  }
+
+  resultado -= num(descuentoMm) / 10;
+  return limite(resultado);
 }
 
 function compatibilidadColor(colorRetal, colorPieza) {
@@ -653,7 +702,7 @@ export function generarDespiece(items = [], sistemas = [], opciones = {}) {
       advertencias.push(
         `${descripcion} · ${fila.material.nombre}: no se encontró la pieza de referencia “${
           fila.material.config.referencia || 'sin nombre'
-        }”. Se toma el ancho del vano.`,
+        }”. Se toma el ancho total.`,
       );
       fila.largoCorteCm = largoCorteDeFormula(
         { ...fila.material.config, base: 'ancho', referencia: '' },

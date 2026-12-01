@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import { supabase } from '../lib/supabase';
-import { CATEGORIAS_PROYECTO } from '../lib/constants';
+import { CATEGORIAS_PROYECTO, permisosDe } from '../lib/constants';
 import { nuevoId } from '../lib/format';
 import {
   MAX_IMAGENES_PROYECTO,
@@ -138,8 +138,12 @@ function normalizarLanding(fila = {}) {
 }
 
 export default function SitioWeb({ perfil }) {
+  const esSuperAdmin = permisosDe(perfil?.rol).esSuperAdmin;
   const [seccion, setSeccion] = useState('proyectos');
   const [proyectos, setProyectos] = useState([]);
+  const [tiposProyecto, setTiposProyecto] = useState([]);
+  const [nuevoTipoProyecto, setNuevoTipoProyecto] = useState('');
+  const [guardandoTiposProyecto, setGuardandoTiposProyecto] = useState(false);
   const [landing, setLanding] = useState(LANDING_VACIA);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
@@ -159,7 +163,14 @@ export default function SitioWeb({ perfil }) {
   const confirmar = useConfirm();
 
   const cargarTodo = useCallback(async () => {
-    const [respuestaProyectos, respuestaLanding] = await Promise.all([
+    const consultaTipos = esSuperAdmin
+      ? supabase
+        .from('landing_tipos_proyecto')
+        .select('id,nombre,activo,orden')
+        .order('orden', { ascending: true })
+        .order('nombre', { ascending: true })
+      : Promise.resolve({ data: [], error: null });
+    const [respuestaProyectos, respuestaLanding, respuestaTipos] = await Promise.all([
       supabase
         .from('proyectos')
         .select('*')
@@ -167,16 +178,19 @@ export default function SitioWeb({ perfil }) {
         .order('orden', { ascending: true })
         .order('creado_en', { ascending: false }),
       supabase.from('landing_config').select('*').eq('id', 1).maybeSingle(),
+      consultaTipos,
     ]);
 
     if (respuestaProyectos.error) throw respuestaProyectos.error;
     if (respuestaLanding.error) throw respuestaLanding.error;
+    if (respuestaTipos.error) throw respuestaTipos.error;
 
     return {
       proyectos: (respuestaProyectos.data || []).map(normalizarProyecto),
       landing: respuestaLanding.data ? normalizarLanding(respuestaLanding.data) : LANDING_VACIA,
+      tiposProyecto: respuestaTipos.data || [],
     };
-  }, []);
+  }, [esSuperAdmin]);
 
   useEffect(() => {
     let activo = true;
@@ -187,12 +201,15 @@ export default function SitioWeb({ perfil }) {
         if (!activo) return;
         setProyectos(datos.proyectos);
         setLanding(datos.landing);
+        setTiposProyecto(datos.tiposProyecto);
         setError('');
       } catch (err) {
         if (!activo) return;
         const mensaje = err.message || 'No se pudo cargar el contenido del sitio web.';
         setError(
-          /proyectos|landing_config|does not exist|no existe|schema cache/i.test(mensaje)
+          /landing_tipos_proyecto/i.test(mensaje)
+            ? `${mensaje} — Falta aplicar la migración 020_tipos_proyecto_landing.sql en Supabase.`
+            : /proyectos|landing_config|does not exist|no existe|schema cache/i.test(mensaje)
             ? `${mensaje} — Falta aplicar la migración 004_proyectos_landing.sql en Supabase.`
             : mensaje,
         );
@@ -463,6 +480,86 @@ export default function SitioWeb({ perfil }) {
       mostrar('No se pudo guardar', err.message || 'Revisa los textos e intenta de nuevo.', 'error');
     } finally {
       setGuardandoLanding(false);
+    }
+  };
+
+  const actualizarTipoProyecto = (id, campo, valor) => {
+    setTiposProyecto((actuales) =>
+      actuales.map((tipo) => (tipo.id === id ? { ...tipo, [campo]: valor } : tipo)),
+    );
+  };
+
+  const agregarTipoProyecto = async () => {
+    const nombre = nuevoTipoProyecto.trim();
+    if (!nombre) {
+      mostrar('Nombre requerido', 'Escribe el nombre de la opción que quieres agregar.', 'advertencia');
+      return;
+    }
+
+    setGuardandoTiposProyecto(true);
+    try {
+      const orden = Math.max(-1, ...tiposProyecto.map((tipo) => Number(tipo.orden) || 0)) + 1;
+      const { error: errorInsert } = await supabase
+        .from('landing_tipos_proyecto')
+        .insert({ nombre, orden });
+      if (errorInsert) throw errorInsert;
+
+      setNuevoTipoProyecto('');
+      setRecarga((valor) => valor + 1);
+      mostrar('Opción agregada', 'Ya aparece en el formulario público.', 'exito');
+    } catch (err) {
+      mostrar('No se pudo agregar', err.message || 'Revisa el nombre e intenta de nuevo.', 'error');
+    } finally {
+      setGuardandoTiposProyecto(false);
+    }
+  };
+
+  const guardarTipoProyecto = async (tipo) => {
+    const nombre = tipo.nombre.trim();
+    if (!nombre) {
+      mostrar('Nombre requerido', 'La opción debe tener un nombre.', 'advertencia');
+      return;
+    }
+
+    setGuardandoTiposProyecto(true);
+    try {
+      const { error: errorUpdate } = await supabase
+        .from('landing_tipos_proyecto')
+        .update({ nombre, activo: tipo.activo })
+        .eq('id', tipo.id);
+      if (errorUpdate) throw errorUpdate;
+
+      setRecarga((valor) => valor + 1);
+      mostrar('Opción actualizada', 'Los cambios ya aparecen en el formulario público.', 'exito');
+    } catch (err) {
+      mostrar('No se pudo actualizar', err.message || 'Revisa el nombre e intenta de nuevo.', 'error');
+    } finally {
+      setGuardandoTiposProyecto(false);
+    }
+  };
+
+  const eliminarTipoProyecto = async (tipo) => {
+    const confirmado = await confirmar({
+      titulo: 'Eliminar opción',
+      mensaje: `¿Eliminar “${tipo.nombre}” de las opciones del formulario público?`,
+      confirmarTexto: 'Eliminar opción',
+    });
+    if (!confirmado) return;
+
+    setGuardandoTiposProyecto(true);
+    try {
+      const { error: errorDelete } = await supabase
+        .from('landing_tipos_proyecto')
+        .delete()
+        .eq('id', tipo.id);
+      if (errorDelete) throw errorDelete;
+
+      setRecarga((valor) => valor + 1);
+      mostrar('Opción eliminada', 'Ya no aparece en el formulario público.', 'exito');
+    } catch (err) {
+      mostrar('No se pudo eliminar', err.message || 'Intenta de nuevo.', 'error');
+    } finally {
+      setGuardandoTiposProyecto(false);
     }
   };
 
@@ -740,6 +837,87 @@ export default function SitioWeb({ perfil }) {
         </div>
       ) : (
         <form onSubmit={guardarLanding} className="space-y-6">
+          {esSuperAdmin && (
+            <Tarjeta
+              icono={<Globe size={18} />}
+              titulo="Tipos de proyecto del formulario"
+              descripcion="Administra las opciones que aparecen en el formulario público de contacto."
+            >
+              <div className="space-y-3">
+                {tiposProyecto.map((tipo) => (
+                  <div
+                    key={tipo.id}
+                    className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 sm:flex-row sm:items-center"
+                  >
+                    <input
+                      type="text"
+                      value={tipo.nombre}
+                      onChange={(evento) =>
+                        actualizarTipoProyecto(tipo.id, 'nombre', evento.target.value)
+                      }
+                      aria-label={`Nombre de la opción ${tipo.nombre}`}
+                      className={`${claseInput} min-w-0 flex-1`}
+                    />
+                    <label className="flex shrink-0 items-center gap-2 text-xs text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={tipo.activo}
+                        onChange={(evento) =>
+                          actualizarTipoProyecto(tipo.id, 'activo', evento.target.checked)
+                        }
+                        className="h-4 w-4 rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-blue-500"
+                      />
+                      Disponible
+                    </label>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        disabled={guardandoTiposProyecto}
+                        onClick={() => guardarTipoProyecto(tipo)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        <Save size={13} /> Guardar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={guardandoTiposProyecto}
+                        onClick={() => eliminarTipoProyecto(tipo)}
+                        aria-label={`Eliminar opción ${tipo.nombre}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300 disabled:opacity-50"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {!tiposProyecto.length && (
+                  <p className="text-xs text-slate-400">Aún no hay opciones configuradas.</p>
+                )}
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={nuevoTipoProyecto}
+                    onChange={(evento) => setNuevoTipoProyecto(evento.target.value)}
+                    onKeyDown={(evento) => {
+                      if (evento.key === 'Enter') evento.preventDefault();
+                    }}
+                    placeholder="Nueva opción"
+                    aria-label="Nombre de la nueva opción"
+                    className={`${claseInput} min-w-0 flex-1`}
+                  />
+                  <button
+                    type="button"
+                    disabled={guardandoTiposProyecto}
+                    onClick={agregarTipoProyecto}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    <Plus size={14} /> Agregar opción
+                  </button>
+                </div>
+              </div>
+            </Tarjeta>
+          )}
+
           <Tarjeta
             icono={<Globe size={18} />}
             titulo="Portada principal"

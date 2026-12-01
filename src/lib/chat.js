@@ -59,11 +59,11 @@ export function respuestaLocal(texto, modo = 'landing', contexto = {}) {
             material.formula === 'referencia'
               ? `medida de ${material.referencia || 'otra pieza'}`
               : ({
-                  ancho: 'ancho del vano',
-                  alto: 'alto del vano',
-                  ancho_mitad: 'ancho del vano ÷ 2',
-                  alto_mitad: 'alto del vano ÷ 2',
-                  perimetro: 'perímetro (2 × ancho + 2 × alto)',
+                  ancho: 'ancho total',
+                  alto: 'alto total',
+                  ancho_mitad: 'ancho total ÷ 2',
+                  alto_mitad: 'alto total ÷ 2',
+                  perimetro: 'perímetro (2 × ancho total + 2 × alto total)',
                   fijo: 'cantidad fija',
                 }[material.formula] || material.formula);
           const restar =
