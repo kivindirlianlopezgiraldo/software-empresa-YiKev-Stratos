@@ -263,6 +263,7 @@ Respalda antes. Son idempotentes.
 | `008_despiece_avanzado_retales.sql` | Barras de 595 cm, fórmula avanzada por pieza (descuentos, divisores, referencias y ángulos), tabla `retales_produccion` y plantillas 50/20 + cabina de baño |
 | `009_ajuste_receta_50_20.sql` | Ajusta la receta 50/20: dos horizontales por ventana, cada uno de (ancho − 2.8 cm) ÷ 2 |
 | `028_permisos_por_rol.sql` | Restaura la lectura del Jefe, limita las órdenes del Instalador, alinea ítems/vidrios y habilita Clientes para Administrativo |
+| `029_contabilidad_general.sql` | Contabilidad formal: PUC, terceros, centros de costo, comprobantes con partida doble, libros, estados financieros, activos fijos, presupuesto, cierre de períodos y auditoría |
 
 > **¿Base ya en uso?** Si no sabes qué falta, ejecuta `supabase/APLICAR_PENDIENTES.sql`:
 > crea la tabla de retales de la 008 y agrega `foto_perfil` (015) y `tipo_entrega` (017)
@@ -274,6 +275,15 @@ Respalda antes. Son idempotentes.
 > **Instalador** a sus propias órdenes y a la bolsa sin asignar, alinea ítems y vidrios,
 > y habilita **Clientes** para el área **Administrativa**. También deja al
 > **Representante Legal** en solo lectura sobre clientes y sin borrado de personal.
+
+> **Contabilidad general (029):** ejecútala después de la 026 y la 028. Crea el plan único
+> de cuentas (PUC) con las cuentas base, terceros, centros de costo, períodos, comprobantes
+> y asientos con partida doble, activos fijos con depreciación en línea recta, presupuesto,
+> tarifas de impuestos y auditoría. Incluye funciones para contabilizar, anular, cerrar y
+> reabrir períodos, y reportes de balance de prueba, libro diario, libro mayor, estado de
+> resultados y balance general. La nueva página **Contabilidad general** del menú permite
+> operar todo el ciclo; el **Contador** escribe y el **Representante Legal** solo consulta.
+> Si la página muestra “Falta aplicar la migración 029”, ejecuta ese archivo en Supabase.
 
 La 001, además:
 

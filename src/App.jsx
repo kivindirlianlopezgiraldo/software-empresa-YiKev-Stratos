@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
+  BookOpen,
   Box,
   Boxes,
   Building2,
@@ -47,6 +48,7 @@ import PruebasSistema from './pages/PruebasSistema';
 import DespieceCalculadora from './pages/DespieceCalculadora';
 import AdministracionPersonal from './pages/AdministracionPersonal';
 import Contabilidad from './pages/Contabilidad';
+import ContabilidadGeneral from './pages/ContabilidadGeneral';
 
 const ExtenderAccesoModal = lazy(() => import('./components/ExtenderAccesoModal'));
 
@@ -97,6 +99,12 @@ const MENU = [
     id: 'contabilidad',
     etiqueta: 'Contabilidad',
     Icono: Landmark,
+    permitido: (p) => p.puedeVerContabilidad,
+  },
+  {
+    id: 'contabilidad-general',
+    etiqueta: 'Contabilidad general',
+    Icono: BookOpen,
     permitido: (p) => p.puedeVerContabilidad,
   },
   {
@@ -836,6 +844,10 @@ export default function App() {
               {vistaEfectiva === 'contabilidad' && permisos.puedeVerContabilidad && (
                 <Contabilidad perfil={perfil} permisos={permisos} />
               )}
+              {vistaEfectiva === 'contabilidad-general' &&
+                permisos.puedeVerContabilidad && (
+                  <ContabilidadGeneral permisos={permisos} />
+                )}
               {vistaEfectiva === 'colaboradores' && (
                 <Colaboradores perfil={perfil} permisos={permisos} />
               )}
