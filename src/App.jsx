@@ -391,10 +391,7 @@ export default function App() {
   }, [perfil?.id, vistaEfectiva, recargarContador]);
 
   useEffect(() => {
-    if (!perfil?.id) {
-      setContextoChatEmpleado({});
-      return undefined;
-    }
+    if (!perfil?.id) return undefined;
 
     let activo = true;
 
@@ -460,7 +457,7 @@ export default function App() {
           empresa: resEmpresa.data?.nombre_comercial || 'YiKev Stratos',
           sistemas,
         });
-      } catch (err) {
+      } catch {
         if (activo) {
           setContextoChatEmpleado({
             usuario: perfil?.nombre_completo || null,
@@ -861,10 +858,10 @@ export default function App() {
       <Chatbot
         modo="empleado"
         contexto={{
+          ...(perfil?.id ? contextoChatEmpleado : {}),
           usuario: perfil?.nombre_completo || null,
           rol: perfil?.rol || null,
           vista: vistaEfectiva,
-          ...contextoChatEmpleado,
         }}
       />
       {!permisos.esAdministrativo && (permisos.esAdmin || permisos.esJefe) && modalExtensionHorario ? (

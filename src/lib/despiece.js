@@ -188,19 +188,26 @@ export function describirFormula(formula, config) {
       : etiquetaFormula(config.base);
 
   if (config.operaciones?.length) {
-      config.operaciones.forEach((operacion) => {
-        const valor = num(operacion.valor);
-        if (!valor) return;
-        const simbolo =
-          operacion.tipo === 'sumar'
-            ? '+'
-            : operacion.tipo === 'restar'
-              ? '−'
-              : operacion.tipo === 'multiplicar'
-                ? '×'
-                : '÷';
-        texto += ` ${simbolo} ${valor}`;
-      });
+    config.operaciones.forEach((operacion) => {
+      const valor = num(operacion.valor);
+      if (!valor) return;
+
+      // Una división debe mostrar entre paréntesis lo que se divide:
+      // (Ancho total − 2.8) ÷ 2, no Ancho total − 2.8 ÷ 2.
+      if (operacion.tipo === 'dividir') {
+        if (texto.includes('+') || texto.includes('−')) texto = `(${texto})`;
+        texto += ` ÷ ${valor}`;
+        return;
+      }
+
+      const simbolo =
+        operacion.tipo === 'sumar'
+          ? '+'
+          : operacion.tipo === 'restar'
+            ? '−'
+            : '×';
+      texto += ` ${simbolo} ${valor}`;
+    });
   } else {
       if (config.restarCm) texto += ` − ${config.restarCm} cm`;
       if (config.dividir > 1) texto = `(${texto}) ÷ ${config.dividir}`;

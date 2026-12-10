@@ -272,6 +272,19 @@ colaborador por un canal seguro.
 También puedes ejecutar `supabase/seed_demo.mjs` para cargar datos de demostración
 (idempotente, nunca sobrescribe datos reales).
 
+### 2.17 Bases existentes: aplicar solo lo pendiente
+
+Si tu base ya está en uso y no sabes qué migraciones faltan, ejecuta en el **SQL Editor**
+[`APLICAR_PENDIENTES.sql`](APLICAR_PENDIENTES.sql). Ese script solo contiene lo que suele
+quedar pendiente en una base existente:
+
+- la tabla `retales_produccion` de la migración 008 (sin volver a crear columnas ni recetas);
+- la columna `perfiles_usuario.foto_perfil` y el bucket `fotos-perfil` de la migración 015;
+- la columna `ordenes_trabajo.tipo_entrega` de la migración 017.
+
+Es idempotente y termina recargando la caché de la API. Las migraciones 006, 007 y las
+columnas de la 008 ya están aplicadas en la base actual, así que no hace falta repetirlas.
+
 ## 3. Desactivar la confirmación de email
 
 En **Authentication → Providers → Email**, desactiva **Confirm email**.

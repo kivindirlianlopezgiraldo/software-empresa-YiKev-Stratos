@@ -263,6 +263,10 @@ Respalda antes. Son idempotentes.
 | `008_despiece_avanzado_retales.sql` | Barras de 595 cm, fórmula avanzada por pieza (descuentos, divisores, referencias y ángulos), tabla `retales_produccion` y plantillas 50/20 + cabina de baño |
 | `009_ajuste_receta_50_20.sql` | Ajusta la receta 50/20: dos horizontales por ventana, cada uno de (ancho − 2.8 cm) ÷ 2 |
 
+> **¿Base ya en uso?** Si no sabes qué falta, ejecuta `supabase/APLICAR_PENDIENTES.sql`:
+> crea la tabla de retales de la 008 y agrega `foto_perfil` (015) y `tipo_entrega` (017)
+> sin repetir columnas ni recetas. Es idempotente.
+
 La 001, además:
 
 1. Crea las 5 tablas si no existen (sirve para un proyecto **nuevo** de Supabase).

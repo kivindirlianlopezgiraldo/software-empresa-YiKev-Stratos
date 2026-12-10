@@ -75,7 +75,6 @@ export default function DescuentosSistema({
   onClose,
   onOpenMaterials,
   onRecargarMateriales,
-  onSistemaActualizado,
   mostrar,
 }) {
   const confirmar = useConfirm();
@@ -83,25 +82,13 @@ export default function DescuentosSistema({
   // o la lista de piezas, así el formulario siempre parte de la receta actual.
   const [borradores, setBorradores] = useState(() => construirBorradores(materiales));
   const [guardandoId, setGuardandoId] = useState(null);
-  const [descuentoVidrioAncho, setDescuentoVidrioAncho] = useState(() =>
-    String(sistema?.descuento_vidrio_ancho_mm ?? 30),
-  );
-  const [descuentoVidrioAlto, setDescuentoVidrioAlto] = useState(() =>
-    String(sistema?.descuento_vidrio_alto_mm ?? 30),
-  );
-  const [descuentoPerfilAncho, setDescuentoPerfilAncho] = useState(() =>
-    String(sistema?.descuento_perfil_ancho_mm ?? 0),
-  );
-  const [descuentoPerfilAlto, setDescuentoPerfilAlto] = useState(() =>
-    String(sistema?.descuento_perfil_alto_mm ?? 0),
-  );
-  const [largoBarra, setLargoBarra] = useState(() =>
-    String(sistema?.largo_barra_cm ?? LARGO_BARRA_DEFECTO_CM),
-  );
-  const [mermaGeneral, setMermaGeneral] = useState(() =>
-    String(sistema?.merma_porcentaje ?? 5),
-  );
-  const [guardandoConfiguracion, setGuardandoConfiguracion] = useState(false);
+  // Valores de fabricación del sistema: se leen para el despiece de muestra.
+  const descuentoVidrioAncho = String(sistema?.descuento_vidrio_ancho_mm ?? 30);
+  const descuentoVidrioAlto = String(sistema?.descuento_vidrio_alto_mm ?? 30);
+  const descuentoPerfilAncho = String(sistema?.descuento_perfil_ancho_mm ?? 0);
+  const descuentoPerfilAlto = String(sistema?.descuento_perfil_alto_mm ?? 0);
+  const largoBarra = String(sistema?.largo_barra_cm ?? LARGO_BARRA_DEFECTO_CM);
+  const mermaGeneral = String(sistema?.merma_porcentaje ?? 5);
   const [anchoMuestra, setAnchoMuestra] = useState('120');
   const [altoMuestra, setAltoMuestra] = useState('100');
 
@@ -109,38 +96,6 @@ export default function DescuentosSistema({
     setBorradores((prev) => ({
       ...prev,
       [id]: { ...prev[id], [campo]: valor },
-    }));
-  };
-
-  const cambiarDescuentoAdicional = (id, indice, valor) => {
-    setBorradores((prev) => ({
-      ...prev,
-      [id]: {
-        ...prev[id],
-        descuentosAdicionalesMm: prev[id].descuentosAdicionalesMm.map((descuento, i) =>
-          i === indice ? valor : descuento,
-        ),
-      },
-    }));
-  };
-
-  const agregarDescuentoAdicional = (id) => {
-    setBorradores((prev) => ({
-      ...prev,
-      [id]: {
-        ...prev[id],
-        descuentosAdicionalesMm: [...prev[id].descuentosAdicionalesMm, '0'],
-      },
-    }));
-  };
-
-  const quitarDescuentoAdicional = (id, indice) => {
-    setBorradores((prev) => ({
-      ...prev,
-      [id]: {
-        ...prev[id],
-        descuentosAdicionalesMm: prev[id].descuentosAdicionalesMm.filter((_, i) => i !== indice),
-      },
     }));
   };
 
@@ -305,46 +260,6 @@ export default function DescuentosSistema({
           ? 'Metro cuadrado (m²)'
           : 'Unidad');
     return `${cantidad} ${unidad}`.trim();
-  };
-
-  const guardarConfiguracion = async () => {
-    if (!puedeEditar || !sistema) return;
-    const cambios = {
-      descuento_vidrio_ancho_mm: Math.max(0, numero(descuentoVidrioAncho, 30)),
-      descuento_vidrio_alto_mm: Math.max(0, numero(descuentoVidrioAlto, 30)),
-      descuento_perfil_ancho_mm: Math.max(0, numero(descuentoPerfilAncho, 0)),
-      descuento_perfil_alto_mm: Math.max(0, numero(descuentoPerfilAlto, 0)),
-      largo_barra_cm: Math.max(1, numero(largoBarra, LARGO_BARRA_DEFECTO_CM)),
-      merma_porcentaje: Math.max(0, numero(mermaGeneral, 5)),
-    };
-    setGuardandoConfiguracion(true);
-    try {
-      const actualizar = (datos) =>
-        supabase
-          .from('sistemas_trabajo')
-          .update(datos)
-          .eq('id', sistema.id);
-      let respuesta = await actualizar(cambios);
-      if (respuesta.error && /largo_barra_cm/i.test(respuesta.error.message || '')) {
-        respuesta = await actualizar(sinColumnas(cambios, ['largo_barra_cm']));
-        if (!respuesta.error) {
-          mostrar?.(
-            'Guardado parcial',
-            'Se guardaron los descuentos, pero el largo de barra requiere aplicar la migración 008 en Supabase.',
-            'error',
-          );
-          onSistemaActualizado?.(sinColumnas(cambios, ['largo_barra_cm']));
-          return;
-        }
-      }
-      if (respuesta.error) throw respuesta.error;
-      mostrar?.('Configuración guardada', 'Los descuentos y la fabricación se actualizaron.', 'exito');
-      onSistemaActualizado?.(cambios);
-    } catch (err) {
-      mostrar?.('No se pudo guardar', err.message);
-    } finally {
-      setGuardandoConfiguracion(false);
-    }
   };
 
   const guardarLinea = async (linea, indice) => {

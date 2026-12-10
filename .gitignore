@@ -17,6 +17,9 @@ dist-ssr
 .env.local
 .env.*.local
 
+# Material externo (evidencias academicas, videos)
+evidencia-ga8-aa4-ev01/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -8,7 +8,7 @@ import useToast from '../hooks/useToast';
 
 const VACIO = { nombre: '', telefono: '', direccion: '', barrio: '', notas: '', activo: true };
 
-export default function Clientes({ perfil }) {
+export default function Clientes() {
   const [clientes, setClientes] = useState([]);
   const [busqueda, setBusqueda] = useState('');
   const [cargando, setCargando] = useState(true);
