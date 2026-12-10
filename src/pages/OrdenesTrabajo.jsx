@@ -37,6 +37,7 @@ import {
 import { formatFecha, formatFechaHora, nuevoCodigoOrden, nuevoId } from '../lib/format';
 import { LARGO_BARRA_DEFECTO_CM, generarDespiece, normalizarDespiece } from '../lib/despiece';
 import { imprimirOrdenProduccion } from '../lib/ordenProduccion';
+import { imprimirHojaInstalacion } from '../lib/hojaInstalacion';
 import { crearNotificacion, notificarRoles } from '../lib/notificaciones';
 import {
   MAX_IMAGENES,
@@ -1515,9 +1516,19 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
     }
   };
 
+  // El instalador solo ve sus órdenes y la bolsa de órdenes sin asignar.
+  // La misma regla existe en RLS (migración 028); aquí se aplica para la UI.
+  const visibles = useMemo(
+    () => ordenes.filter((orden) => {
+      if (!permisos.esInstalador || permisos.esAdmin || permisos.esJefe) return true;
+      return !orden.instalador_id || orden.instalador_id === perfil?.id;
+    }),
+    [ordenes, permisos.esInstalador, permisos.esAdmin, permisos.esJefe, perfil?.id],
+  );
+
   const filtradas = useMemo(() => {
     const texto = busqueda.toLowerCase().trim();
-    return ordenes.filter((orden) => {
+    return visibles.filter((orden) => {
       const coincideEstado = filtroEstado === 'TODOS' || orden.estado === filtroEstado;
       if (!coincideEstado) return false;
       if (!texto) return true;
@@ -1537,16 +1548,16 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
         .filter(Boolean)
         .some((campo) => String(campo).toLowerCase().includes(texto));
     });
-  }, [ordenes, busqueda, filtroEstado, itemsPorOrden]);
+  }, [visibles, busqueda, filtroEstado, itemsPorOrden]);
 
   const resumen = useMemo(
     () => ({
-      pendientes: ordenes.filter((o) => o.estado === ESTADOS.PENDIENTE_ASIGNACION).length,
-      asignadas: ordenes.filter((o) => o.estado === ESTADOS.ASIGNADO_INSTALADOR).length,
-      porProducir: ordenes.filter((o) => o.estado === ESTADOS.PENDIENTE_PRODUCCION).length,
-      produccion: ordenes.filter((o) => o.estado === ESTADOS.EN_PRODUCCION).length,
+      pendientes: visibles.filter((o) => o.estado === ESTADOS.PENDIENTE_ASIGNACION).length,
+      asignadas: visibles.filter((o) => o.estado === ESTADOS.ASIGNADO_INSTALADOR).length,
+      porProducir: visibles.filter((o) => o.estado === ESTADOS.PENDIENTE_PRODUCCION).length,
+      produccion: visibles.filter((o) => o.estado === ESTADOS.EN_PRODUCCION).length,
     }),
-    [ordenes],
+    [visibles],
   );
 
   const despieceDeOrden = useCallback(
@@ -1587,6 +1598,34 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
     ],
   );
 
+  const descargarHojaInstalacion = useCallback(
+    (orden) => {
+      if (!(permisos.esInstalador || permisos.esAdmin || permisos.esJefe)) return;
+      const abierta = imprimirHojaInstalacion({
+        empresa,
+        orden,
+        items: itemsPorOrden.get(orden.id) || [],
+        generadoPor: perfil?.nombre_completo,
+      });
+      if (abierta === false) {
+        mostrar(
+          'Ventana emergente bloqueada',
+          'Permite las ventanas emergentes para abrir la hoja de instalación.',
+          'advertencia',
+        );
+      }
+    },
+    [
+      empresa,
+      itemsPorOrden,
+      mostrar,
+      perfil?.nombre_completo,
+      permisos.esAdmin,
+      permisos.esInstalador,
+      permisos.esJefe,
+    ],
+  );
+
   const tieneDetalleProduccion = useCallback(
     (orden) => {
       const filas = itemsPorOrden.get(orden.id) || [];
@@ -1614,6 +1653,24 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
     const botones = [];
     const esAdminOJefe = permisos.esAdmin || permisos.esJefe;
     const esMia = !orden.instalador_id || orden.instalador_id === perfil?.id;
+    const puedeHojaInstalacion = permisos.esInstalador || esAdminOJefe;
+
+    if (
+      puedeHojaInstalacion &&
+      (esAdminOJefe || (orden.instalador_id && orden.instalador_id === perfil?.id))
+    ) {
+      botones.push(
+        <button
+          key="hoja-instalacion"
+          type="button"
+          onClick={() => descargarHojaInstalacion(orden)}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white font-bold rounded-xl text-[11px] shadow-lg transition-all whitespace-nowrap"
+          title="Datos de contacto, ubicación y medidas para la instalación"
+        >
+          <MapPin size={13} /> Hoja de Instalación
+        </button>,
+      );
+    }
 
     if (
       permisos.puedeDescargarOrdenProduccion &&
@@ -1980,7 +2037,7 @@ export default function OrdenesTrabajo({ perfil, ordenInicialId = null, onOrdenA
               ) : filtradas.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="text-center py-8 text-slate-500">
-                    {ordenes.length === 0
+                    {visibles.length === 0
                       ? 'No hay órdenes registradas.'
                       : 'Ninguna orden coincide con los filtros.'}
                   </td>

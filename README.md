@@ -262,10 +262,18 @@ Respalda antes. Son idempotentes.
 | `007_herramientas_kits.sql` | Kits de herramientas por rol (producción, instalación, bodega) y kits base |
 | `008_despiece_avanzado_retales.sql` | Barras de 595 cm, fórmula avanzada por pieza (descuentos, divisores, referencias y ángulos), tabla `retales_produccion` y plantillas 50/20 + cabina de baño |
 | `009_ajuste_receta_50_20.sql` | Ajusta la receta 50/20: dos horizontales por ventana, cada uno de (ancho − 2.8 cm) ÷ 2 |
+| `028_permisos_por_rol.sql` | Restaura la lectura del Jefe, limita las órdenes del Instalador, alinea ítems/vidrios y habilita Clientes para Administrativo |
 
 > **¿Base ya en uso?** Si no sabes qué falta, ejecuta `supabase/APLICAR_PENDIENTES.sql`:
 > crea la tabla de retales de la 008 y agrega `foto_perfil` (015) y `tipo_entrega` (017)
 > sin repetir columnas ni recetas. Es idempotente.
+
+> **Permisos por rol (028):** ejecuta
+> `supabase/migrations/028_permisos_por_rol.sql` después de la 027. Restaura la lectura
+> de colaboradores para el **Jefe de Taller** (la 023/024 la habían bloqueado), limita al
+> **Instalador** a sus propias órdenes y a la bolsa sin asignar, alinea ítems y vidrios,
+> y habilita **Clientes** para el área **Administrativa**. También deja al
+> **Representante Legal** en solo lectura sobre clientes y sin borrado de personal.
 
 La 001, además:
 

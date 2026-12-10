@@ -141,8 +141,10 @@ function desdeFila(colaborador) {
   };
 }
 
-export default function Colaboradores({ perfil }) {
-  const permisos = permisosDe(perfil?.rol);
+export default function Colaboradores({ perfil, permisos: permisosProp }) {
+  const permisos = permisosProp ?? permisosDe(perfil?.rol);
+  // El Jefe de Taller consulta la plantilla, pero no modifica empleados.
+  const puedeEditar = permisos.puedeGestionarPersonal && !permisos.soloLectura;
   const rolesDisponibles = ROLES_LIST.filter((rol) => {
     const permisosRol = permisosDe(rol);
     if (!permisos.esSuperAdmin && permisosRol.esSuperAdmin) return false;
@@ -283,6 +285,7 @@ export default function Colaboradores({ perfil }) {
   };
 
   const abrirNuevo = () => {
+    if (!puedeEditar) return;
     setEditando(null);
     setForm(FORM_VACIO);
     setErrorForm('');
@@ -290,6 +293,7 @@ export default function Colaboradores({ perfil }) {
   };
 
   const abrirEditar = (colaborador) => {
+    if (!puedeEditar) return;
     setFicha(null);
     setEditando(colaborador);
     setForm(desdeFila(colaborador));
@@ -517,17 +521,20 @@ export default function Colaboradores({ perfil }) {
         <div>
           <h1 className="text-2xl font-black text-white">Gestión de Empleados</h1>
           <p className="text-xs text-slate-400 mt-1">
-            Administra el personal del taller: datos personales, contrato, seguridad social,
-            dotación y accesos por rol.
+            {puedeEditar
+              ? 'Administra el personal del taller: datos personales, contrato, seguridad social, dotación y accesos por rol.'
+              : 'Consulta la plantilla del taller. Los cambios de personal los realiza administración.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={abrirNuevo}
-          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2.5 rounded-xl text-xs transition-all shadow-lg shadow-blue-600/20"
-        >
-          <Plus size={16} /> Registrar Nuevo Empleado
-        </button>
+        {puedeEditar && (
+          <button
+            type="button"
+            onClick={abrirNuevo}
+            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2.5 rounded-xl text-xs transition-all shadow-lg shadow-blue-600/20"
+          >
+            <Plus size={16} /> Registrar Nuevo Empleado
+          </button>
+        )}
       </div>
 
       {/* Resumen del personal */}
@@ -734,15 +741,17 @@ export default function Colaboradores({ perfil }) {
                           >
                             <Eye size={14} />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => abrirEditar(colaborador)}
-                            title="Editar colaborador"
-                            aria-label={`Editar a ${colaborador.nombre_completo}`}
-                            className="p-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 rounded-lg transition-all"
-                          >
-                            <Edit2 size={14} />
-                          </button>
+                          {puedeEditar && (
+                            <button
+                              type="button"
+                              onClick={() => abrirEditar(colaborador)}
+                              title="Editar colaborador"
+                              aria-label={`Editar a ${colaborador.nombre_completo}`}
+                              className="p-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 rounded-lg transition-all"
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                          )}
                           {permisosDe(perfil?.rol).esSuperAdmin && (
                             <button
                               type="button"
@@ -759,30 +768,34 @@ export default function Colaboradores({ perfil }) {
                               <KeyRound size={14} aria-hidden="true" />
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => alternarActivo(colaborador)}
-                            title={activo ? 'Desactivar colaborador' : 'Activar colaborador'}
-                            aria-label={`${activo ? 'Desactivar' : 'Activar'} a ${
-                              colaborador.nombre_completo
-                            }`}
-                            className={`p-1.5 rounded-lg transition-all ${
-                              activo
-                                ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400'
-                                : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400'
-                            }`}
-                          >
-                            <Power size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => eliminarColaborador(colaborador)}
-                            title="Eliminar colaborador"
-                            aria-label={`Eliminar a ${colaborador.nombre_completo}`}
-                            className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-all"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {puedeEditar && (
+                            <button
+                              type="button"
+                              onClick={() => alternarActivo(colaborador)}
+                              title={activo ? 'Desactivar colaborador' : 'Activar colaborador'}
+                              aria-label={`${activo ? 'Desactivar' : 'Activar'} a ${
+                                colaborador.nombre_completo
+                              }`}
+                              className={`p-1.5 rounded-lg transition-all ${
+                                activo
+                                  ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400'
+                                  : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400'
+                              }`}
+                            >
+                              <Power size={14} />
+                            </button>
+                          )}
+                          {puedeEditar && (
+                            <button
+                              type="button"
+                              onClick={() => eliminarColaborador(colaborador)}
+                              title="Eliminar colaborador"
+                              aria-label={`Eliminar a ${colaborador.nombre_completo}`}
+                              className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-all"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -877,26 +890,28 @@ export default function Colaboradores({ perfil }) {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => alternarActivo(ficha)}
-                className={`px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
-                  ficha.activo !== false
-                    ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20'
-                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20'
-                }`}
-              >
-                {ficha.activo !== false ? 'Desactivar' : 'Activar'}
-              </button>
-              <button
-                type="button"
-                onClick={() => abrirEditar(ficha)}
-                className="flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-blue-600/20 transition-colors"
-              >
-                <Edit2 size={14} /> Editar ficha
-              </button>
-            </div>
+            {puedeEditar && (
+              <div className="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => alternarActivo(ficha)}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                    ficha.activo !== false
+                      ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20'
+                      : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20'
+                  }`}
+                >
+                  {ficha.activo !== false ? 'Desactivar' : 'Activar'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => abrirEditar(ficha)}
+                  className="flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-blue-600/20 transition-colors"
+                >
+                  <Edit2 size={14} /> Editar ficha
+                </button>
+              </div>
+            )}
           </div>
         )}
       </Modal>

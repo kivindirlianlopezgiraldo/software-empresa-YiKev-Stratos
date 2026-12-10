@@ -79,7 +79,7 @@ const MENU = [
     id: 'produccion',
     etiqueta: 'Inventario de Producción',
     Icono: Boxes,
-    permitido: (p) => p.puedeVerProduccion,
+    permitido: (p) => p.puedeInventarioProduccion,
   },
   {
     id: 'herramientas',
@@ -109,13 +109,13 @@ const MENU = [
     id: 'colaboradores',
     etiqueta: 'Empleados',
     Icono: Users,
-    permitido: (p) => p.puedeGestionarPersonal,
+    permitido: (p) => p.puedeVerEmpleados,
   },
   {
     id: 'clientes',
     etiqueta: 'Clientes',
     Icono: UserCheck,
-    permitido: (p) => p.puedeAdministrar || p.esJefe,
+    permitido: (p) => p.puedeVerClientes,
   },
   {
     id: 'empresa',
@@ -352,7 +352,7 @@ export default function App() {
       ? []
       : MENU.filter((item) => (
         permisos.esAdministrativo
-          ? ['personal', 'colaboradores', 'notificaciones', 'perfil'].includes(item.id)
+          ? ['personal', 'colaboradores', 'clientes', 'notificaciones', 'perfil'].includes(item.id)
           : permisos.esContador
             ? ['contabilidad', 'notificaciones', 'perfil'].includes(item.id)
             : item.permitido(permisos)
@@ -836,8 +836,12 @@ export default function App() {
               {vistaEfectiva === 'contabilidad' && permisos.puedeVerContabilidad && (
                 <Contabilidad perfil={perfil} permisos={permisos} />
               )}
-              {vistaEfectiva === 'colaboradores' && <Colaboradores perfil={perfil} />}
-              {vistaEfectiva === 'clientes' && <Clientes perfil={perfil} />}
+              {vistaEfectiva === 'colaboradores' && (
+                <Colaboradores perfil={perfil} permisos={permisos} />
+              )}
+              {vistaEfectiva === 'clientes' && (
+                <Clientes perfil={perfil} permisos={permisos} />
+              )}
               {vistaEfectiva === 'empresa' && <Empresa perfil={perfil} />}
               {vistaEfectiva === 'sitio' && <SitioWeb perfil={perfil} />}
               {vistaEfectiva === 'pruebas' && permisos.esSuperAdmin && <PruebasSistema />}

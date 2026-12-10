@@ -291,12 +291,19 @@ export function permisosDe(rol) {
     esProduccion,
     esInstalador,
     esBodega,
+    // El Representante Legal consulta la operación, pero no la modifica.
+    soloLectura: esRepresentanteLegal,
     // Gestión de personal, salarios y borrado de registros
     puedeAdministrar: esAdmin,
     puedeGestionarPersonal: esAdmin || esAdministrativo,
+    puedeVerEmpleados: esAdmin || esAdministrativo || esJefe,
     puedeVerContabilidad: esAdmin || esContador,
-    // Acceso a órdenes: administración, jefatura, producción e instalación
-    puedeVerOrdenes: esAdmin || esJefe || esProduccion || esInstalador,
+    // Acceso a órdenes: administración, jefatura, producción, instalación y bodega
+    puedeVerOrdenes: esAdmin || esJefe || esProduccion || esInstalador || esBodega,
+    // Clientes: administración, jefatura y área administrativa
+    puedeVerClientes: esAdmin || esJefe || esAdministrativo,
+    puedeEditarClientes:
+      (esAdmin && !esRepresentanteLegal) || esJefe || esAdministrativo,
     // Asignación directa de visitas y aprobación de medición
     puedeAsignarMediciones: esAdmin || esJefe,
     puedeGestionarMediciones: esAdmin || esJefe || esInstalador,
@@ -313,7 +320,7 @@ export function permisosDe(rol) {
     // Calcular cortes de una medida sin crear una orden
     puedeCalcularDespiece: esAdmin || esJefe || esProduccion,
     // Crear / modificar sistemas y sus recetas: solo super admin y jefe de taller
-    puedeEditarSistemas: esAdmin || esJefe,
+    puedeEditarSistemas: esSuperAdmin || esJefe,
     // Aprobar cotizaciones
     puedeAprobar: esAdmin || esJefe,
     // Marcar terminado en taller
@@ -330,14 +337,14 @@ export function permisosDe(rol) {
     puedeAceptarProduccion: esAdmin || esJefe || esProduccion,
     puedeEnviarVidrios: esAdmin || esJefe || esProduccion,
     puedeTerminarProduccion: esAdmin || esJefe || esProduccion,
-    // Herramientas: el jefe/admin asigna; producción/instalación consulta y firma checklists
-    puedeVerHerramientas: esAdmin || esJefe || esProduccion || esInstalador,
+    // Herramientas: el jefe/admin asigna; producción/instalación/bodega consulta y firma checklists
+    puedeVerHerramientas: esAdmin || esJefe || esProduccion || esInstalador || esBodega,
     puedeAsignarHerramientas: esAdmin || esJefe,
     puedeUsarChecklists: esProduccion || esInstalador || esAdmin || esJefe,
-    // Inventario propio de producción
-    puedeVerProduccion: esAdmin || esJefe || esProduccion,
-    // Solo administración, jefatura y producción pueden descargar/imprimir la orden de producción
-    puedeDescargarOrdenProduccion: esSuperAdmin || esJefe || esProduccion,
+    // Inventario propio de producción (la bodega también lo consulta y ajusta)
+    puedeVerProduccion: esAdmin || esJefe || esProduccion || esBodega,
+    // Administración, jefatura y producción pueden descargar/imprimir la orden de producción
+    puedeDescargarOrdenProduccion: esAdmin || esJefe || esProduccion,
     puedeInventarioProduccion: esAdmin || esJefe || esProduccion || esBodega,
   };
 }
@@ -362,6 +369,7 @@ export function vistaInicial(rol) {
   const p = permisosDe(rol);
   if (p.esAdministrativo) return 'personal';
   if (p.esContador) return 'contabilidad';
+  if (p.esBodega) return 'inventario';
   if (p.esInstalador) return 'ordenes';
   if (p.esProduccion && !p.esAdmin) return 'ordenes';
   return 'dashboard';

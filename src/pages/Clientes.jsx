@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Edit2, Phone, Plus, RefreshCw, Search, UserRound } from 'lucide-react';
 
 import { supabase } from '../lib/supabase';
+import { permisosDe } from '../lib/constants';
 import Toast from '../components/Toast';
 import Modal from '../components/Modal';
 import useToast from '../hooks/useToast';
 
 const VACIO = { nombre: '', telefono: '', direccion: '', barrio: '', notas: '', activo: true };
 
-export default function Clientes() {
+export default function Clientes({ perfil, permisos: permisosProp }) {
+  const permisos = permisosProp ?? permisosDe(perfil?.rol);
+  const puedeEditar = permisos.puedeEditarClientes;
   const [clientes, setClientes] = useState([]);
   const [busqueda, setBusqueda] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -63,6 +66,7 @@ export default function Clientes() {
   }, [clientes, busqueda]);
 
   const abrirNuevo = () => {
+    if (!puedeEditar) return;
     setEditando(null);
     setForm(VACIO);
     setErrorForm('');
@@ -70,6 +74,7 @@ export default function Clientes() {
   };
 
   const abrirEditar = (cliente) => {
+    if (!puedeEditar) return;
     setEditando(cliente);
     setForm({
       nombre: cliente.nombre || '',
@@ -85,6 +90,10 @@ export default function Clientes() {
 
   const guardar = async (evento) => {
     evento.preventDefault();
+    if (!puedeEditar) {
+      setErrorForm('Tu rol tiene acceso de solo lectura al directorio de clientes.');
+      return;
+    }
     const nombre = form.nombre.trim();
     if (!nombre) {
       setErrorForm('El nombre del cliente es obligatorio.');
@@ -122,11 +131,16 @@ export default function Clientes() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-white">Clientes</h1>
-          <p className="mt-1 text-xs text-slate-400">Directorio para reutilizar datos al crear órdenes.</p>
+          <p className="mt-1 text-xs text-slate-400">
+            Directorio para reutilizar datos al crear órdenes.
+            {!puedeEditar && ' Tu rol tiene acceso de solo lectura.'}
+          </p>
         </div>
-        <button type="button" onClick={abrirNuevo} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-500">
-          <Plus size={16} /> Nuevo cliente
-        </button>
+        {puedeEditar && (
+          <button type="button" onClick={abrirNuevo} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-500">
+            <Plus size={16} /> Nuevo cliente
+          </button>
+        )}
       </div>
 
       {error && (
@@ -158,7 +172,11 @@ export default function Clientes() {
                   </div>
                 </div>
                 <p className="flex items-center gap-1 text-[11px] text-slate-300"><Phone size={12} /> {cliente.telefono || 'Sin teléfono'}</p>
-                <button type="button" onClick={() => abrirEditar(cliente)} className="rounded-lg bg-slate-800 p-2 text-slate-300 hover:text-white" aria-label={`Editar ${cliente.nombre}`}><Edit2 size={14} /></button>
+                {puedeEditar ? (
+                  <button type="button" onClick={() => abrirEditar(cliente)} className="rounded-lg bg-slate-800 p-2 text-slate-300 hover:text-white" aria-label={`Editar ${cliente.nombre}`}><Edit2 size={14} /></button>
+                ) : (
+                  <span className="rounded-lg bg-slate-800/40 px-3 py-2 text-[10px] font-semibold text-slate-500">Solo lectura</span>
+                )}
               </div>
             ))}
           </div>
