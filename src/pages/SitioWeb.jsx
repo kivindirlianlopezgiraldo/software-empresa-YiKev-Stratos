@@ -138,7 +138,9 @@ function normalizarLanding(fila = {}) {
 }
 
 export default function SitioWeb({ perfil }) {
-  const esSuperAdmin = permisosDe(perfil?.rol).esSuperAdmin;
+  const permisos = permisosDe(perfil?.rol);
+  const esSuperAdmin = permisos.esSuperAdmin;
+  const soloLectura = permisos.soloLectura || permisos.soloLecturaMaestros || !permisos.puedeAdministrar;
   const [seccion, setSeccion] = useState('proyectos');
   const [proyectos, setProyectos] = useState([]);
   const [tiposProyecto, setTiposProyecto] = useState([]);
@@ -419,6 +421,7 @@ export default function SitioWeb({ perfil }) {
   };
 
   const eliminarProyecto = async (proyecto) => {
+    if (soloLectura) { mostrar('Solo lectura', 'Tu rol no puede eliminar proyectos.', 'aviso'); return; }
     const confirmado = await confirmar({
       titulo: 'Eliminar proyecto',
       mensaje: `¿Eliminar el proyecto “${proyecto.titulo}”? También se borrarán sus fotos del portafolio.`,

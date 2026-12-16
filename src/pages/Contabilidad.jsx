@@ -171,8 +171,8 @@ const TABLAS = [
   { id: 'nomina', etiqueta: 'Nómina (consulta)', Icono: Wallet },
 ];
 
-export default function Contabilidad({ perfil }) {
-  const [seccion, setSeccion] = useState('resumen');
+export default function Contabilidad({ perfil, seccionInicial = 'resumen', ocultarMenu = false, soloLectura = false }) {
+  const [seccion, setSeccion] = useState(seccionInicial);
   const [desde, setDesde] = useState(fechaInicioMes);
   const [hasta, setHasta] = useState(hoyISO);
   const [empresa, setEmpresa] = useState(null);
@@ -336,6 +336,10 @@ export default function Contabilidad({ perfil }) {
 
   const guardarMovimiento = async (evento) => {
     evento.preventDefault();
+    if (soloLectura) {
+      setError('Tu rol tiene acceso de solo lectura en contabilidad.');
+      return;
+    }
     setGuardando(true);
     try {
       if (!movimiento.categoria.trim() || !movimiento.concepto.trim()) {
@@ -444,6 +448,10 @@ export default function Contabilidad({ perfil }) {
 
   const guardarMovimientoBancario = async (evento) => {
     evento.preventDefault();
+    if (soloLectura) {
+      setError('Tu rol tiene acceso de solo lectura en contabilidad.');
+      return;
+    }
     setGuardando(true);
     try {
       if (!movimientoBancario.cuenta_bancaria_id || !movimientoBancario.concepto.trim()) {
@@ -478,6 +486,10 @@ export default function Contabilidad({ perfil }) {
 
   const guardarObligacion = async (evento) => {
     evento.preventDefault();
+    if (soloLectura) {
+      setError('Tu rol tiene acceso de solo lectura en contabilidad.');
+      return;
+    }
     setGuardando(true);
     try {
       if (!obligacion.tipo_impuesto.trim() || !obligacion.periodo.trim()) {
@@ -938,23 +950,25 @@ export default function Contabilidad({ perfil }) {
         </div>
       )}
 
-      <nav className="flex flex-wrap gap-2" aria-label="Secciones de contabilidad">
-        {TABLAS.map(({ id, etiqueta, Icono }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setSeccion(id)}
-            aria-current={seccion === id ? 'page' : undefined}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold ${
-              seccion === id
-                ? 'bg-blue-600 text-white'
-                : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
-            }`}
-          >
-            <Icono size={15} /> {etiqueta}
-          </button>
-        ))}
-      </nav>
+      {!ocultarMenu && (
+        <nav className="flex flex-wrap gap-2" aria-label="Secciones de contabilidad">
+          {TABLAS.map(({ id, etiqueta, Icono }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSeccion(id)}
+              aria-current={seccion === id ? 'page' : undefined}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold ${
+                seccion === id
+                  ? 'bg-blue-600 text-white'
+                  : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Icono size={15} /> {etiqueta}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {seccion === 'resumen' && (
         <section className="space-y-5">

@@ -1,21 +1,33 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
+  Banknote,
   Bell,
+  BookMarked,
   BookOpen,
   Box,
   Boxes,
+  Building,
   Building2,
   CalendarClock,
   Calculator,
   ClipboardCheck,
+  Contact,
+  FileText,
   Globe,
   HardHat,
+  Landmark,
   Layers,
   LayoutDashboard,
-  Landmark,
+  ListTree,
+  Lock,
   LogOut,
   Menu,
+  ReceiptText,
+  Scale,
   ShieldAlert,
+  Tags,
+  Target,
   UserCheck,
   Users,
   Wallet,
@@ -47,6 +59,7 @@ import SistemasTrabajo from './pages/SistemasTrabajo';
 import PruebasSistema from './pages/PruebasSistema';
 import DespieceCalculadora from './pages/DespieceCalculadora';
 import AdministracionPersonal from './pages/AdministracionPersonal';
+import ContabilidadCentro from './pages/ContabilidadCentro';
 import Contabilidad from './pages/Contabilidad';
 import ContabilidadGeneral from './pages/ContabilidadGeneral';
 
@@ -61,7 +74,7 @@ const MENU = [
   },
   {
     id: 'ordenes',
-    etiqueta: 'Órdenes y Medidas',
+    etiqueta: 'Ã“rdenes y Medidas',
     Icono: Wrench,
     permitido: (p) => p.puedeVerOrdenes,
   },
@@ -79,7 +92,7 @@ const MENU = [
   },
   {
     id: 'produccion',
-    etiqueta: 'Inventario de Producción',
+    etiqueta: 'Inventario de ProducciÃ³n',
     Icono: Boxes,
     permitido: (p) => p.puedeInventarioProduccion,
   },
@@ -95,21 +108,25 @@ const MENU = [
     Icono: Box,
     permitido: (p) => p.puedeVerInventario,
   },
-  {
-    id: 'contabilidad',
-    etiqueta: 'Contabilidad',
-    Icono: Landmark,
-    permitido: (p) => p.puedeVerContabilidad,
-  },
-  {
-    id: 'contabilidad-general',
-    etiqueta: 'Contabilidad general',
-    Icono: BookOpen,
-    permitido: (p) => p.puedeVerContabilidad,
-  },
+  { id: 'contabilidad', etiqueta: 'Contabilidad', Icono: Landmark, permitido: (p) => (p.puedeVerContabilidad || p.esAdministrativo) && !p.esContador },
+  { id: 'conta-resumen', etiqueta: 'Resumen contable', Icono: Scale, permitido: (p) => p.esContador },
+  { id: 'conta-movimientos', etiqueta: 'Ingresos y gastos', Icono: Banknote, permitido: (p) => p.esContador },
+  { id: 'conta-cartera', etiqueta: 'Facturas y cartera', Icono: FileText, permitido: (p) => p.esContador },
+  { id: 'conta-bancos', etiqueta: 'Bancos y extractos', Icono: Landmark, permitido: (p) => p.esContador },
+  { id: 'conta-impuestos', etiqueta: 'Impuestos', Icono: ReceiptText, permitido: (p) => p.esContador },
+  { id: 'conta-nomina', etiqueta: 'Nómina (consulta)', Icono: Wallet, permitido: (p) => p.esContador },
+  { id: 'conta-comprobantes', etiqueta: 'Comprobantes', Icono: BookOpen, permitido: (p) => p.esContador },
+  { id: 'conta-plan', etiqueta: 'Plan de cuentas (PUC)', Icono: ListTree, permitido: (p) => p.esContador },
+  { id: 'conta-terceros', etiqueta: 'Terceros', Icono: Contact, permitido: (p) => p.esContador },
+  { id: 'conta-libros', etiqueta: 'Libros contables', Icono: BookMarked, permitido: (p) => p.esContador },
+  { id: 'conta-estados', etiqueta: 'Estados financieros', Icono: BarChart3, permitido: (p) => p.esContador },
+  { id: 'conta-activos', etiqueta: 'Activos fijos', Icono: Building, permitido: (p) => p.esContador },
+  { id: 'conta-presupuesto', etiqueta: 'Presupuesto', Icono: Target, permitido: (p) => p.esContador },
+  { id: 'conta-catalogos', etiqueta: 'Centros y tarifas', Icono: Tags, permitido: (p) => p.esContador },
+  { id: 'conta-cierre', etiqueta: 'Cierre y auditoría', Icono: Lock, permitido: (p) => p.esContador },
   {
     id: 'personal',
-    etiqueta: 'Administración de personal',
+    etiqueta: 'AdministraciÃ³n de personal',
     Icono: Wallet,
     permitido: (p) => p.puedeGestionarPersonal,
   },
@@ -164,12 +181,12 @@ export default function App() {
   const [cargando, setCargando] = useState(true);
   const [errorPerfil, setErrorPerfil] = useState('');
   const [vistaActual, setVistaActual] = useState('dashboard');
-  // Pantalla pública: el sitio web de la empresa o el formulario de acceso.
+  // Pantalla pÃºblica: el sitio web de la empresa o el formulario de acceso.
   const [pantallaPublica, setPantallaPublica] = useState('landing');
-  // Orden que se abre automáticamente al llegar desde una notificación.
+  // Orden que se abre automÃ¡ticamente al llegar desde una notificaciÃ³n.
   const [ordenDestacada, setOrdenDestacada] = useState(null);
   const [noLeidas, setNoLeidas] = useState(0);
-  // Menú lateral en pantallas angostas (drawer).
+  // MenÃº lateral en pantallas angostas (drawer).
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [accesoFueraHorario, setAccesoFueraHorario] = useState(false);
   const [relojHorario, setRelojHorario] = useState(() => Date.now());
@@ -196,7 +213,7 @@ export default function App() {
     return data ?? null;
   }, []);
 
-  // Sesión real de Supabase Auth (se restaura sola al recargar)
+  // SesiÃ³n real de Supabase Auth (se restaura sola al recargar)
   useEffect(() => {
     let activo = true;
 
@@ -217,7 +234,7 @@ export default function App() {
     };
   }, []);
 
-  // Perfil y vista inicial según el rol del organigrama
+  // Perfil y vista inicial segÃºn el rol del organigrama
   useEffect(() => {
     const userId = session?.user?.id;
 
@@ -350,7 +367,7 @@ export default function App() {
     (async () => {
       const { error } = await supabase.auth.signOut();
       if (error) {
-        setErrorPerfil(`El horario laboral terminó y no se pudo cerrar la sesión: ${error.message}`);
+        setErrorPerfil(`El horario laboral terminÃ³ y no se pudo cerrar la sesiÃ³n: ${error.message}`);
       }
     })();
   }, [usuarioId, perfil?.id, rolExentoHorario, horarioAbierto, extensionVerificada]);
@@ -362,7 +379,7 @@ export default function App() {
         permisos.esAdministrativo
           ? ['personal', 'colaboradores', 'clientes', 'notificaciones', 'perfil'].includes(item.id)
           : permisos.esContador
-            ? ['contabilidad', 'notificaciones', 'perfil'].includes(item.id)
+            ? (item.id.startsWith('conta-') || item.id === 'notificaciones' || item.id === 'perfil')
             : item.permitido(permisos)
       ))),
     [cuentaInactiva, permisos],
@@ -382,7 +399,7 @@ export default function App() {
       const filas = await cargarNotificaciones(60);
       setNoLeidas(filas.filter((fila) => !fila.leida).length);
     } catch {
-      // La migración 005 puede no estar aplicada todavía.
+      // La migraciÃ³n 005 puede no estar aplicada todavÃ­a.
       setNoLeidas(0);
     }
   }, [perfil?.id]);
@@ -487,7 +504,7 @@ export default function App() {
     setMenuAbierto(false);
   };
 
-  // Cerrar el menú lateral con Escape (accesibilidad por teclado).
+  // Cerrar el menÃº lateral con Escape (accesibilidad por teclado).
   useEffect(() => {
     if (!menuAbierto) return undefined;
 
@@ -538,10 +555,10 @@ export default function App() {
           <h1 className="text-lg font-black text-white">Acceso fuera del horario laboral</h1>
           <p className="text-xs leading-5 text-slate-300">
             {session
-              ? 'La jornada terminó y estamos cerrando tu sesión. '
-              : 'Tu sesión se cerró automáticamente. '}
-            El acceso para colaboradores está habilitado de lunes a viernes de 8:00 a. m. a
-            6:00 p. m. y los sábados de 8:00 a. m. a 2:00 p. m., hora de Colombia. Los domingos
+              ? 'La jornada terminÃ³ y estamos cerrando tu sesiÃ³n. '
+              : 'Tu sesiÃ³n se cerrÃ³ automÃ¡ticamente. '}
+            El acceso para colaboradores estÃ¡ habilitado de lunes a viernes de 8:00 a. m. a
+            6:00 p. m. y los sÃ¡bados de 8:00 a. m. a 2:00 p. m., hora de Colombia. Los domingos
             no hay acceso.
           </p>
           {errorPerfil && (
@@ -583,7 +600,7 @@ export default function App() {
         Saltar al contenido
       </a>
 
-      {/* Fondo oscuro del menú móvil */}
+      {/* Fondo oscuro del menÃº mÃ³vil */}
       {menuAbierto && (
         <div
           className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm lg:hidden"
@@ -592,10 +609,10 @@ export default function App() {
         />
       )}
 
-      {/* Barra lateral: fija en escritorio, deslizable en móvil */}
+      {/* Barra lateral: fija en escritorio, deslizable en mÃ³vil */}
       <aside
         id="menu-lateral"
-        aria-label="Menú lateral"
+        aria-label="MenÃº lateral"
         className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-slate-800 bg-slate-900 p-4 transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-64 lg:max-w-none lg:translate-x-0 ${
           menuAbierto ? 'translate-x-0' : '-translate-x-full shadow-2xl lg:shadow-none'
         }`}
@@ -615,7 +632,7 @@ export default function App() {
                 setMenuAbierto(false);
               }}
               title={
-                noLeidas > 0 ? `${noLeidas} notificación(es) sin leer` : 'Ver notificaciones'
+                noLeidas > 0 ? `${noLeidas} notificaciÃ³n(es) sin leer` : 'Ver notificaciones'
               }
               aria-label={
                 noLeidas > 0 ? `${noLeidas} notificaciones sin leer` : 'Ver notificaciones'
@@ -636,7 +653,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMenuAbierto(false)}
-              aria-label="Cerrar menú"
+              aria-label="Cerrar menÃº"
               className="rounded-xl border border-slate-800 bg-slate-950 p-2 text-slate-400 transition-colors hover:text-white lg:hidden"
             >
               <X size={16} />
@@ -646,9 +663,15 @@ export default function App() {
 
         <nav
           className="mt-6 flex-1 space-y-1 overflow-y-auto overscroll-contain pb-4"
-          aria-label="Navegación principal"
+          aria-label="NavegaciÃ³n principal"
         >
-          {menuVisible.map(({ id, etiqueta, Icono }) => (
+          {menuVisible
+            .filter((item) => {
+              if (permisos.esVidriero) return ['ordenes', 'sistemas', 'herramientas', 'notificaciones', 'perfil'].includes(item.id);
+              if (permisos.esAdministrativo) return ['ordenes', 'contabilidad', 'personal', 'colaboradores', 'clientes', 'notificaciones', 'perfil'].includes(item.id);
+              return true;
+            })
+            .map(({ id, etiqueta, Icono }) => (
             <button
               key={id}
               type="button"
@@ -720,19 +743,24 @@ export default function App() {
             onClick={handleCerrarSesion}
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-400 transition-all hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
           >
-            <LogOut size={16} /> Cerrar sesión
+            <LogOut size={16} /> Cerrar sesiÃ³n
           </button>
         </div>
       </aside>
 
       {/* Columna de contenido */}
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        {/* Barra superior solo en móvil / tablet */}
+        {/* Barra superior solo en mÃ³vil / tablet */}
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-slate-800 bg-slate-900/95 px-3 py-2.5 backdrop-blur sm:px-4 lg:hidden">
+          {(permisos.soloLectura || permisos.soloLecturaMaestros) && (
+            <div className="absolute left-0 right-0 top-full border-b border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-center text-[10px] font-semibold text-amber-200">
+              {permisos.soloLecturaMaestros ? 'Consulta/aprobación: sin edición de configuración maestra.' : 'Modo solo lectura: consulta habilitada, cambios bloqueados.'}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setMenuAbierto(true)}
-            aria-label="Abrir menú de navegación"
+            aria-label="Abrir menÃº de navegaciÃ³n"
             aria-expanded={menuAbierto}
             aria-controls="menu-lateral"
             className="shrink-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-slate-300 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -794,7 +822,7 @@ export default function App() {
                   onClick={handleCerrarSesion}
                   className="rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition-all hover:bg-slate-700"
                 >
-                  Cerrar sesión
+                  Cerrar sesiÃ³n
                 </button>
               </div>
             </div>
@@ -805,7 +833,7 @@ export default function App() {
               </div>
               <h1 className="text-lg font-black text-white">Acceso desactivado</h1>
               <p className="text-xs leading-relaxed text-slate-400">
-                Tu perfil está marcado como{' '}
+                Tu perfil estÃ¡ marcado como{' '}
                 <strong className="text-slate-200">inactivo</strong> en el sistema. Si crees que es
                 un error, contacta al administrador del taller para reactivar tu cuenta.
               </p>
@@ -814,7 +842,7 @@ export default function App() {
                 onClick={handleCerrarSesion}
                 className="rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition-all hover:bg-slate-700"
               >
-                Cerrar sesión
+                Cerrar sesiÃ³n
               </button>
             </div>
           ) : (
@@ -841,13 +869,54 @@ export default function App() {
               {vistaEfectiva === 'personal' && permisos.puedeGestionarPersonal && (
                 <AdministracionPersonal perfil={perfil} />
               )}
-              {vistaEfectiva === 'contabilidad' && permisos.puedeVerContabilidad && (
-                <Contabilidad perfil={perfil} permisos={permisos} />
+              {vistaEfectiva === 'contabilidad' && permisos.puedeVerContabilidad && !permisos.esContador && (
+                <ContabilidadCentro perfil={perfil} permisos={permisos} />
               )}
-              {vistaEfectiva === 'contabilidad-general' &&
-                permisos.puedeVerContabilidad && (
-                  <ContabilidadGeneral permisos={permisos} />
-                )}
+              {vistaEfectiva === 'conta-resumen' && permisos.esContador && (
+                <Contabilidad perfil={perfil} permisos={permisos} seccionInicial="resumen" ocultarMenu soloLectura={permisos.soloLectura} />
+              )}
+              {vistaEfectiva === 'conta-movimientos' && permisos.esContador && (
+                <Contabilidad perfil={perfil} permisos={permisos} seccionInicial="movimientos" ocultarMenu soloLectura={permisos.soloLectura} />
+              )}
+              {vistaEfectiva === 'conta-cartera' && permisos.esContador && (
+                <Contabilidad perfil={perfil} permisos={permisos} seccionInicial="cartera" ocultarMenu soloLectura={permisos.soloLectura} />
+              )}
+              {vistaEfectiva === 'conta-bancos' && permisos.esContador && (
+                <Contabilidad perfil={perfil} permisos={permisos} seccionInicial="bancos" ocultarMenu soloLectura={permisos.soloLectura} />
+              )}
+              {vistaEfectiva === 'conta-impuestos' && permisos.esContador && (
+                <Contabilidad perfil={perfil} permisos={permisos} seccionInicial="impuestos" ocultarMenu soloLectura={permisos.soloLectura} />
+              )}
+              {vistaEfectiva === 'conta-nomina' && permisos.esContador && (
+                <Contabilidad perfil={perfil} permisos={permisos} seccionInicial="nomina" ocultarMenu soloLectura={permisos.soloLectura} />
+              )}
+              {vistaEfectiva === 'conta-comprobantes' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="comprobantes" ocultarMenu />
+              )}
+              {vistaEfectiva === 'conta-plan' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="plan" ocultarMenu />
+              )}
+              {vistaEfectiva === 'conta-terceros' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="terceros" ocultarMenu />
+              )}
+              {vistaEfectiva === 'conta-libros' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="libros" ocultarMenu />
+              )}
+              {vistaEfectiva === 'conta-estados' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="estados" ocultarMenu />
+              )}
+              {vistaEfectiva === 'conta-activos' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="activos" ocultarMenu />
+              )}
+              {vistaEfectiva === 'conta-presupuesto' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="presupuesto" ocultarMenu />
+              )}
+              {vistaEfectiva === 'conta-catalogos' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="catalogos" ocultarMenu />
+              )}
+              {vistaEfectiva === 'conta-cierre' && permisos.esContador && (
+                <ContabilidadGeneral permisos={permisos} seccionInicial="cierre" ocultarMenu />
+              )}
               {vistaEfectiva === 'colaboradores' && (
                 <Colaboradores perfil={perfil} permisos={permisos} />
               )}

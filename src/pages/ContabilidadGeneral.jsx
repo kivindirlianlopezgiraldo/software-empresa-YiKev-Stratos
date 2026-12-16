@@ -65,8 +65,8 @@ function esFaltaMigracion(error) {
   );
 }
 
-export default function ContabilidadGeneral({ permisos }) {
-  const [seccion, setSeccion] = useState('comprobantes');
+export default function ContabilidadGeneral({ permisos, seccionInicial = 'comprobantes', ocultarMenu = false }) {
+  const [seccion, setSeccion] = useState(seccionInicial);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [recarga, setRecarga] = useState(0);
@@ -440,23 +440,25 @@ export default function ContabilidadGeneral({ permisos }) {
         </section>
       ) : (
         <>
-          <nav className="flex gap-2 overflow-x-auto rounded-3xl border border-slate-800 bg-slate-900 p-2">
-            {SECCIONES.map(({ id, etiqueta, Icono }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setSeccion(id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-bold transition-colors ${
-                  seccion === id
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <Icono size={14} />
-                {etiqueta}
-              </button>
-            ))}
-          </nav>
+          {!ocultarMenu && (
+            <nav className="flex gap-2 overflow-x-auto rounded-3xl border border-slate-800 bg-slate-900 p-2">
+              {SECCIONES.map(({ id, etiqueta, Icono }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSeccion(id)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-bold transition-colors ${
+                    seccion === id
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <Icono size={14} />
+                  {etiqueta}
+                </button>
+              ))}
+            </nav>
+          )}
 
           {seccion === 'comprobantes' && (
             <SeccionComprobantes

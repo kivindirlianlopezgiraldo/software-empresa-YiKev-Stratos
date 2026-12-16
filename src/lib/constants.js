@@ -276,9 +276,14 @@ export function permisosDe(rol) {
   const rolSinSeparadores = r.replace(/[\s_-]/g, '');
   const esSuperAdmin = ['superadmin', 'superadministrador'].includes(rolSinSeparadores);
   const esJefe = r.includes('jefe');
-  const esProduccion = r.includes('produccion') || r.includes('taller') || r.includes('vidriero');
+  const esVidriero = r.includes('vidriero');
+  // Vidriero tiene flujo propio (vidrio/medidas/despacho); no hereda producción completa.
+  const esProduccion = r.includes('produccion') || r.includes('taller');
   const esInstalador = r.includes('instalador');
   const esBodega = r.includes('bodega') || r.includes('bodeguero') || r.includes('almacen');
+  // Representante Legal: consulta y aprueba acciones/estadísticas; no edita maestros.
+  const soloLecturaMaestros = esRepresentanteLegal;
+  const soloLectura = false;
 
   return {
     rol,
@@ -289,63 +294,69 @@ export function permisosDe(rol) {
     esSuperAdmin,
     esJefe,
     esProduccion,
+    esVidriero,
     esInstalador,
     esBodega,
-    // El Representante Legal consulta la operación, pero no la modifica.
-    soloLectura: esRepresentanteLegal,
+    // Consulta amplia; las ediciones de maestros quedan bloqueadas abajo.
+    soloLectura,
+    soloLecturaMaestros,
     // Gestión de personal, salarios y borrado de registros
-    puedeAdministrar: esAdmin,
-    puedeGestionarPersonal: esAdmin || esAdministrativo,
+    puedeAdministrar: esAdmin && !soloLecturaMaestros,
+    puedeGestionarPersonal: (esAdmin || esAdministrativo) && !soloLecturaMaestros,
     puedeVerEmpleados: esAdmin || esAdministrativo || esJefe,
     puedeVerContabilidad: esAdmin || esContador,
-    // Acceso a órdenes: administración, jefatura, producción, instalación y bodega
-    puedeVerOrdenes: esAdmin || esJefe || esProduccion || esInstalador || esBodega,
+    // Acceso a órdenes: administración, jefatura, producción, vidriero, instalación, bodega y consulta administrativa
+    puedeVerOrdenes: esAdmin || esJefe || esProduccion || esVidriero || esInstalador || esBodega || esAdministrativo,
     // Clientes: administración, jefatura y área administrativa
     puedeVerClientes: esAdmin || esJefe || esAdministrativo,
     puedeEditarClientes:
-      (esAdmin && !esRepresentanteLegal) || esJefe || esAdministrativo,
+      ((esAdmin && !esRepresentanteLegal) || esJefe || esAdministrativo),
     // Asignación directa de visitas y aprobación de medición
-    puedeAsignarMediciones: esAdmin || esJefe,
-    puedeGestionarMediciones: esAdmin || esJefe || esInstalador,
+    puedeAsignarMediciones: (esAdmin || esJefe),
+    puedeGestionarMediciones: (esAdmin || esJefe || esInstalador),
     // Flujo de taller: aceptar, medir vidrios y terminar
-    puedeGestionarProduccion: esAdmin || esJefe || esProduccion,
+    puedeGestionarProduccion: (esAdmin || esJefe || esProduccion),
     // Ver dashboard y métricas globales
     puedeVerDashboard: esAdmin || esJefe,
     // Ver inventario
     puedeVerInventario: esAdmin || esJefe || esBodega,
     // Crear / editar inventario y recetas
-    puedeEditarInventario: esAdmin || esJefe || esBodega,
+    puedeEditarInventario: (esAdmin || esJefe || esBodega) && !soloLecturaMaestros,
     // Ver y editar sistemas de trabajo
-    puedeVerSistemas: esAdmin || esJefe || esProduccion || esInstalador,
+    puedeVerSistemas: esAdmin || esJefe || esProduccion || esInstalador || esVidriero,
     // Calcular cortes de una medida sin crear una orden
     puedeCalcularDespiece: esAdmin || esJefe || esProduccion,
     // Crear / modificar sistemas y sus recetas: solo super admin y jefe de taller
-    puedeEditarSistemas: esSuperAdmin || esJefe,
-    // Aprobar cotizaciones
-    puedeAprobar: esAdmin || esJefe,
+    puedeEditarSistemas: (esSuperAdmin || esJefe),
+    // Aprobar cotizaciones / acciones
+    puedeAprobar: (esAdmin || esJefe),
     // Marcar terminado en taller
-    puedeProducir: esAdmin || esJefe || esProduccion,
+    puedeProducir: (esAdmin || esJefe || esProduccion),
     // Tomar y medir órdenes
     puedeInstalar: esInstalador,
-    // Crear órdenes nuevas (antes solo lo hacía el administrador)
-    puedeCrearOrden: esAdmin || esJefe,
+    // Crear órdenes nuevas
+    puedeCrearOrden: (esAdmin || esJefe) && !soloLecturaMaestros,
     // Enviar medidas tomadas en terreno
-    puedeMedir: esAdmin || esJefe || esInstalador,
+    puedeMedir: (esAdmin || esJefe || esInstalador),
     // Enviar una orden a producción (aprobación del jefe)
-    puedeEnviarProduccion: esAdmin || esJefe,
+    puedeEnviarProduccion: (esAdmin || esJefe),
     // Aceptar el trabajo y mover el estado dentro del taller
-    puedeAceptarProduccion: esAdmin || esJefe || esProduccion,
-    puedeEnviarVidrios: esAdmin || esJefe || esProduccion,
-    puedeTerminarProduccion: esAdmin || esJefe || esProduccion,
-    // Herramientas: el jefe/admin asigna; producción/instalación/bodega consulta y firma checklists
-    puedeVerHerramientas: esAdmin || esJefe || esProduccion || esInstalador || esBodega,
-    puedeAsignarHerramientas: esAdmin || esJefe,
-    puedeUsarChecklists: esProduccion || esInstalador || esAdmin || esJefe,
+    puedeAceptarProduccion: (esAdmin || esJefe || esProduccion),
+    puedeEnviarVidrios: (esAdmin || esJefe || esProduccion || esVidriero),
+    // Vidriero: medidas de vidrio y despacho
+    puedeGestionarVidrios: (esAdmin || esJefe || esProduccion || esVidriero),
+    puedeTerminarProduccion: (esAdmin || esJefe || esProduccion),
+    // Herramientas: el jefe/admin asigna; producción/instalación/bodega/vidriero consulta y firma checklists
+    puedeVerHerramientas: esAdmin || esJefe || esProduccion || esInstalador || esBodega || esVidriero,
+    puedeAsignarHerramientas: (esAdmin || esJefe) && !soloLecturaMaestros,
+    puedeUsarChecklists: (esProduccion || esInstalador || esAdmin || esJefe || esVidriero) && !soloLecturaMaestros,
     // Inventario propio de producción (la bodega también lo consulta y ajusta)
     puedeVerProduccion: esAdmin || esJefe || esProduccion || esBodega,
     // Administración, jefatura y producción pueden descargar/imprimir la orden de producción
-    puedeDescargarOrdenProduccion: esAdmin || esJefe || esProduccion,
-    puedeInventarioProduccion: esAdmin || esJefe || esProduccion || esBodega,
+    puedeDescargarOrdenProduccion: esAdmin || esJefe || esProduccion || esVidriero,
+    puedeInventarioProduccion: (esAdmin || esJefe || esProduccion || esBodega) && !soloLecturaMaestros,
+    // Permisos de consulta para área administrativa (cartera/órdenes)
+    puedeVerCartera: esAdmin || esAdministrativo || esContador,
   };
 }
 
@@ -358,7 +369,8 @@ export function categoriaRol(rol) {
   if (r === normalizar(ROLES.REPRESENTANTE_LEGAL)) return 'admin';
   if (r.includes('admin') || r.includes('gerencia') || r.includes('super')) return 'admin';
   if (r.includes('jefe')) return 'jefe';
-  if (r.includes('produccion') || r.includes('taller') || r.includes('vidriero')) return 'produccion';
+  if (r.includes('vidriero')) return 'produccion';
+  if (r.includes('produccion') || r.includes('taller')) return 'produccion';
   if (r.includes('instalador')) return 'instalador';
   if (r.includes('bodega') || r.includes('bodeguero') || r.includes('almacen')) return 'bodega';
   return 'otro';
@@ -367,9 +379,10 @@ export function categoriaRol(rol) {
 // Vista inicial según el rol
 export function vistaInicial(rol) {
   const p = permisosDe(rol);
-  if (p.esAdministrativo) return 'personal';
-  if (p.esContador) return 'contabilidad';
+  if (p.esAdministrativo) return 'ordenes';
+  if (p.esContador) return 'conta-resumen';
   if (p.esBodega) return 'inventario';
+  if (p.esVidriero && !p.esAdmin && !p.esJefe) return 'ordenes';
   if (p.esInstalador) return 'ordenes';
   if (p.esProduccion && !p.esAdmin) return 'ordenes';
   return 'dashboard';

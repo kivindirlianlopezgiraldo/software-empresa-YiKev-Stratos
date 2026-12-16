@@ -7,6 +7,7 @@ import { abrirComprobanteNomina } from '../lib/comprobanteNomina';
 import Toast from '../components/Toast';
 import useConfirm from '../hooks/useConfirm';
 import useToast from '../hooks/useToast';
+import { permisosDe } from '../lib/constants';
 
 const NOMINA_VACIA = {
   usuario_id: '',
@@ -118,6 +119,8 @@ function calcularValorAPagar(nomina) {
 }
 
 export default function AdministracionPersonal({ perfil }) {
+  const _p = permisosDe(perfil?.rol);
+  const soloLectura = _p.soloLectura || _p.soloLecturaMaestros || !_p.puedeGestionarPersonal;
   const [seccion, setSeccion] = useState('nomina');
   const [empleadoFiltroId, setEmpleadoFiltroId] = useState('todos');
   const [periodoMes, setPeriodoMes] = useState(mesActual);
@@ -343,6 +346,10 @@ export default function AdministracionPersonal({ perfil }) {
 
   const guardarNomina = async (evento) => {
     evento.preventDefault();
+    if (soloLectura) {
+      mostrar('Solo lectura', 'Tu rol puede consultar esta información, pero no modificarla.', 'aviso');
+      return;
+    }
     setGuardando(true);
     try {
       if (!nomina.usuario_id || !periodoMes) {
@@ -403,6 +410,10 @@ export default function AdministracionPersonal({ perfil }) {
 
   const guardarIncapacidad = async (evento) => {
     evento.preventDefault();
+    if (soloLectura) {
+      mostrar('Solo lectura', 'Tu rol puede consultar esta información, pero no modificarla.', 'aviso');
+      return;
+    }
     setGuardando(true);
     try {
       if (!incapacidad.usuario_id || !incapacidad.fecha_inicio || !incapacidad.fecha_fin || !incapacidad.tipo.trim()) {
@@ -440,6 +451,10 @@ export default function AdministracionPersonal({ perfil }) {
 
   const guardarDotacion = async (evento) => {
     evento.preventDefault();
+    if (soloLectura) {
+      mostrar('Solo lectura', 'Tu rol puede consultar esta información, pero no modificarla.', 'aviso');
+      return;
+    }
     setGuardando(true);
     try {
       if (!dotacion.usuario_id || !dotacion.elemento.trim() || !dotacion.fecha_entrega) {
