@@ -54,10 +54,10 @@ export default function SeccionPresupuesto({
     (total, fila) => total + numero(fila.valor_anual),
     0,
   );
-  const totalEjecutado = delAnio.reduce(
-    (total, fila) => total + numero(ejecucion[fila.cuenta_codigo]),
-    0,
-  );
+  const totalEjecutado = delAnio.reduce((total, fila) => {
+    const clave = `${fila.cuenta_codigo}|${fila.centro_costo_id || ''}`;
+    return total + numero(ejecucion[clave]);
+  }, 0);
 
   const editar = (fila) => {
     setForm({
@@ -97,19 +97,24 @@ export default function SeccionPresupuesto({
   const calcular = async () => {
     setCargando(true);
     try {
-      const { data, error } = await supabase.rpc('contabilidad_balance_prueba', {
-        p_desde: `${anio}-01-01`,
+      const { data, error } = await supabase.rpc('contabilidad_ejecucion_presupuesto', {
+        p_anio: Number(anio),
         p_hasta: `${anio}-12-31`,
       });
       if (error) throw error;
       const mapa = {};
       (data || []).forEach((fila) => {
-        mapa[fila.codigo] = Number(fila.saldo || 0);
+        const clave = `${fila.cuenta_codigo}|${fila.centro_costo_id || ''}`;
+        mapa[clave] = Number(fila.ejecutado || 0);
       });
       setEjecucion(mapa);
       setCalculado(true);
     } catch (error) {
-      mostrar('No se pudo calcular la ejecución', error.message || 'Revisa el año.', 'error');
+      mostrar(
+        'No se pudo calcular la ejecución',
+        error.message || 'Revisa el año y que la migración 029 esté aplicada.',
+        'error',
+      );
     } finally {
       setCargando(false);
     }
@@ -122,7 +127,8 @@ export default function SeccionPresupuesto({
       ...delAnio.map((fila) => {
         const cuenta = cuentas.find((item) => item.codigo === fila.cuenta_codigo);
         const centro = centros.find((item) => item.id === fila.centro_costo_id);
-        const ejecutado = numero(ejecucion[fila.cuenta_codigo]);
+        const clave = `${fila.cuenta_codigo}|${fila.centro_costo_id || ''}`;
+        const ejecutado = numero(ejecucion[clave]);
         const presupuesto = numero(fila.valor_anual);
         return [
           fila.cuenta_codigo,
@@ -301,7 +307,8 @@ export default function SeccionPresupuesto({
               const cuenta = cuentas.find((item) => item.codigo === fila.cuenta_codigo);
               const centro = centros.find((item) => item.id === fila.centro_costo_id);
               const presupuesto = numero(fila.valor_anual);
-              const ejecutado = numero(ejecucion[fila.cuenta_codigo]);
+              const clave = `${fila.cuenta_codigo}|${fila.centro_costo_id || ''}`;
+              const ejecutado = numero(ejecucion[clave]);
               const porcentaje = presupuesto > 0 ? (ejecutado / presupuesto) * 100 : 0;
               return (
                 <tr key={fila.id} className="border-b border-slate-800/70 text-slate-300">

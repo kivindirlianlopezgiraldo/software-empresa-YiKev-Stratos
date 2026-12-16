@@ -495,7 +495,9 @@ export default function ContabilidadGeneral({ permisos }) {
             />
           )}
 
-          {seccion === 'libros' && <SeccionLibros cuentas={cuentas} {...comun} />}
+          {seccion === 'libros' && (
+            <SeccionLibros cuentas={cuentas} terceros={terceros} {...comun} />
+          )}
 
           {seccion === 'estados' && <SeccionEstados {...comun} />}
 

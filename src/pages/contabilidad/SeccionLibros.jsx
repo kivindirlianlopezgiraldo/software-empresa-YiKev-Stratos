@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 
 import { Campo, EstadoVacio } from './UI';
-import { INPUT, descargarCSV, hoyISO, inicioMesISO } from './comun';
+import { INPUT, descargarCSV, hoyISO, inicioMesISO, nombreSeguroArchivo } from './comun';
 import { supabase } from '../../lib/supabase';
 
 function dinero(valor) {
@@ -16,14 +16,16 @@ function dinero(valor) {
 const MODOS = [
   { id: 'diario', etiqueta: 'Libro diario' },
   { id: 'mayor', etiqueta: 'Libro mayor' },
+  { id: 'auxiliar', etiqueta: 'Auxiliar por tercero' },
   { id: 'balance', etiqueta: 'Balance de prueba' },
 ];
 
-export default function SeccionLibros({ cuentas, mostrar }) {
+export default function SeccionLibros({ cuentas, terceros = [], mostrar }) {
   const [modo, setModo] = useState('diario');
   const [desde, setDesde] = useState(inicioMesISO);
   const [hasta, setHasta] = useState(hoyISO);
   const [cuenta, setCuenta] = useState('');
+  const [terceroId, setTerceroId] = useState('');
   const [filas, setFilas] = useState([]);
   const [consultado, setConsultado] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -68,6 +70,13 @@ export default function SeccionLibros({ cuentas, mostrar }) {
           p_desde: desde,
           p_hasta: hasta,
         });
+      } else if (modo === 'auxiliar') {
+        if (!terceroId) throw new Error('Selecciona el tercero para el auxiliar.');
+        respuesta = await supabase.rpc('contabilidad_auxiliar_tercero', {
+          p_tercero: terceroId,
+          p_desde: desde,
+          p_hasta: hasta,
+        });
       } else {
         respuesta = await supabase.rpc('contabilidad_balance_prueba', {
           p_desde: desde,
@@ -109,6 +118,22 @@ export default function SeccionLibros({ cuentas, mostrar }) {
           fila.tipo,
           fila.numero,
           fila.tercero,
+          fila.detalle,
+          fila.debito,
+          fila.credito,
+          fila.saldo,
+        ]),
+      ]);
+    } else if (modo === 'auxiliar') {
+      const nombre = terceros.find((item) => item.id === terceroId)?.nombre || 'tercero';
+      descargarCSV(`auxiliar-tercero-${nombreSeguroArchivo(nombre)}-${desde}-${hasta}.csv`, [
+        ['Fecha', 'Tipo', 'Número', 'Cuenta', 'Nombre cuenta', 'Detalle', 'Débito', 'Crédito', 'Saldo'],
+        ...filas.map((fila) => [
+          fila.fecha,
+          fila.tipo,
+          fila.numero,
+          fila.cuenta_codigo,
+          fila.cuenta_nombre,
           fila.detalle,
           fila.debito,
           fila.credito,
@@ -180,6 +205,25 @@ export default function SeccionLibros({ cuentas, mostrar }) {
                     {item.codigo} · {item.nombre}
                   </option>
                 ))}
+              </select>
+            </Campo>
+          )}
+          {modo === 'auxiliar' && (
+            <Campo etiqueta="Tercero">
+              <select
+                value={terceroId}
+                onChange={(evento) => setTerceroId(evento.target.value)}
+                className={INPUT}
+              >
+                <option value="">Selecciona un tercero</option>
+                {terceros
+                  .filter((item) => item.activo !== false)
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nombre}
+                      {item.numero_documento ? ` · ${item.numero_documento}` : ''}
+                    </option>
+                  ))}
               </select>
             </Campo>
           )}
@@ -296,6 +340,55 @@ export default function SeccionLibros({ cuentas, mostrar }) {
               {!filas.length && (
                 <EstadoVacio colSpan={7}>
                   {consultado ? 'La cuenta no tiene movimientos.' : 'Selecciona una cuenta y consulta.'}
+                </EstadoVacio>
+              )}
+            </tbody>
+          </table>
+        )}
+
+        {modo === 'auxiliar' && (
+          <table className="w-full min-w-[1000px] text-left text-xs">
+            <thead className="text-slate-400">
+              <tr className="border-b border-slate-800">
+                <th className="p-3">Fecha</th>
+                <th className="p-3">Comprobante</th>
+                <th className="p-3">Cuenta</th>
+                <th className="p-3">Detalle</th>
+                <th className="p-3">Débito</th>
+                <th className="p-3">Crédito</th>
+                <th className="p-3">Saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((fila) => (
+                <tr
+                  key={`${fila.fecha}-${fila.numero}-${fila.cuenta_codigo}-${fila.debito}-${fila.credito}`}
+                  className={`border-b border-slate-800/70 ${
+                    fila.tipo === 'Saldo' ? 'bg-slate-950/50 font-bold text-white' : 'text-slate-300'
+                  }`}
+                >
+                  <td className="p-3">{fila.fecha}</td>
+                  <td className="p-3">
+                    {fila.tipo}
+                    {fila.numero ? ` N.° ${fila.numero}` : ''}
+                  </td>
+                  <td className="p-3 font-mono text-blue-200">
+                    {fila.cuenta_codigo || '—'}
+                    {fila.cuenta_nombre && (
+                      <span className="block font-sans text-[10px] text-slate-400">
+                        {fila.cuenta_nombre}
+                      </span>
+                    )}
+                  </td>
+                  <td className="p-3">{fila.detalle}</td>
+                  <td className="p-3">{dinero(fila.debito)}</td>
+                  <td className="p-3">{dinero(fila.credito)}</td>
+                  <td className="p-3 font-bold text-white">{dinero(fila.saldo)}</td>
+                </tr>
+              ))}
+              {!filas.length && (
+                <EstadoVacio colSpan={7}>
+                  {consultado ? 'El tercero no tiene movimientos.' : 'Selecciona un tercero y consulta.'}
                 </EstadoVacio>
               )}
             </tbody>

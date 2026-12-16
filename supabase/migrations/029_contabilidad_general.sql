@@ -896,6 +896,149 @@ begin
 end;
 $$;
 
+-- Auxiliar por tercero: movimientos contabilizados de un tercero en un rango.
+create or replace function public.contabilidad_auxiliar_tercero(
+  p_tercero uuid,
+  p_desde date,
+  p_hasta date
+)
+returns table (
+  fecha date,
+  tipo text,
+  numero integer,
+  cuenta_codigo text,
+  cuenta_nombre text,
+  detalle text,
+  debito numeric,
+  credito numeric,
+  saldo numeric
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.puede_ver_contabilidad() then
+    raise exception 'No tienes permiso para consultar la contabilidad.';
+  end if;
+
+  return query
+    with saldo_inicial as (
+      select coalesce(sum(a.debito - a.credito), 0)::numeric(16, 2) as valor
+        from public.asientos_contables a
+        join public.comprobantes_contables co on co.id = a.comprobante_id
+       where coalesce(a.tercero_id, co.tercero_id) = p_tercero
+         and co.estado = 'Contabilizado'
+         and co.fecha < p_desde
+    ),
+    movimientos as (
+      select co.fecha, co.tipo, co.numero, a.cuenta_codigo, c.nombre as cuenta_nombre,
+             a.creado_en, a.id,
+             coalesce(a.detalle, co.descripcion, '') as detalle,
+             a.debito, a.credito
+        from public.asientos_contables a
+        join public.comprobantes_contables co on co.id = a.comprobante_id
+        join public.plan_cuentas c on c.codigo = a.cuenta_codigo
+       where coalesce(a.tercero_id, co.tercero_id) = p_tercero
+         and co.estado = 'Contabilizado'
+         and co.fecha between p_desde and p_hasta
+    )
+    select p_desde - 1,
+           'Saldo'::text,
+           0,
+           ''::text,
+           ''::text,
+           'Saldo inicial'::text,
+           0::numeric(16, 2),
+           0::numeric(16, 2),
+           s.valor
+      from saldo_inicial s
+    union all
+    select m.fecha, m.tipo, m.numero, m.cuenta_codigo, m.cuenta_nombre, m.detalle,
+           m.debito, m.credito,
+           (s.valor + sum(m.debito - m.credito) over (
+              order by m.fecha, m.numero, m.creado_en, m.id
+           ))::numeric(16, 2)
+      from movimientos m
+      cross join saldo_inicial s
+     order by 1, 3, 5;
+end;
+$$;
+
+-- Ejecución presupuestal: compara presupuesto anual contra lo ejecutado.
+create or replace function public.contabilidad_ejecucion_presupuesto(
+  p_anio integer,
+  p_hasta date default null
+)
+returns table (
+  cuenta_codigo text,
+  cuenta_nombre text,
+  centro_costo_id uuid,
+  centro_costo text,
+  presupuesto numeric,
+  ejecutado numeric,
+  variacion numeric,
+  cumplimiento_pct numeric
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_hasta date := coalesce(p_hasta, make_date(p_anio, 12, 31));
+begin
+  if not public.puede_ver_contabilidad() then
+    raise exception 'No tienes permiso para consultar la contabilidad.';
+  end if;
+
+  return query
+    select p.cuenta_codigo,
+           c.nombre,
+           p.centro_costo_id,
+           cc.nombre,
+           p.valor_anual::numeric(16, 2),
+           coalesce(sum(
+             case
+               when left(c.codigo, 1) = '4'
+                 then (a.credito - a.debito)
+               else (a.debito - a.credito)
+             end
+           ), 0)::numeric(16, 2) as ejecutado,
+           (p.valor_anual - coalesce(sum(
+             case
+               when left(c.codigo, 1) = '4'
+                 then (a.credito - a.debito)
+               else (a.debito - a.credito)
+             end
+           ), 0))::numeric(16, 2) as variacion,
+           case
+             when p.valor_anual = 0 then 0::numeric(16, 2)
+             else round((coalesce(sum(
+               case
+                 when left(c.codigo, 1) = '4'
+                   then (a.credito - a.debito)
+                 else (a.debito - a.credito)
+               end
+             ), 0) / p.valor_anual) * 100, 2)
+           end as cumplimiento_pct
+      from public.presupuestos_contables p
+      join public.plan_cuentas c on c.codigo = p.cuenta_codigo
+      left join public.centros_costo cc on cc.id = p.centro_costo_id
+      left join public.asientos_contables a
+        on a.cuenta_codigo = p.cuenta_codigo
+       and (p.centro_costo_id is null or a.centro_costo_id = p.centro_costo_id)
+      left join public.comprobantes_contables co
+        on co.id = a.comprobante_id
+       and co.estado = 'Contabilizado'
+       and co.fecha between make_date(p_anio, 1, 1) and v_hasta
+     where p.anio = p_anio
+     group by p.cuenta_codigo, c.nombre, p.centro_costo_id, cc.nombre, p.valor_anual, c.codigo
+     order by p.cuenta_codigo, cc.nombre;
+end;
+$$;
+
 revoke all on function public.contabilizar_comprobante(uuid) from public, anon;
 revoke all on function public.anular_comprobante(uuid, text) from public, anon;
 revoke all on function public.cerrar_periodo_contable(integer, integer) from public, anon;
@@ -905,6 +1048,8 @@ revoke all on function public.contabilidad_libro_diario(date, date) from public,
 revoke all on function public.contabilidad_libro_mayor(text, date, date) from public, anon;
 revoke all on function public.contabilidad_estado_resultados(date, date) from public, anon;
 revoke all on function public.contabilidad_balance_general(date) from public, anon;
+revoke all on function public.contabilidad_auxiliar_tercero(uuid, date, date) from public, anon;
+revoke all on function public.contabilidad_ejecucion_presupuesto(integer, date) from public, anon;
 
 grant execute on function public.contabilizar_comprobante(uuid) to authenticated;
 grant execute on function public.anular_comprobante(uuid, text) to authenticated;
@@ -915,6 +1060,8 @@ grant execute on function public.contabilidad_libro_diario(date, date) to authen
 grant execute on function public.contabilidad_libro_mayor(text, date, date) to authenticated;
 grant execute on function public.contabilidad_estado_resultados(date, date) to authenticated;
 grant execute on function public.contabilidad_balance_general(date) to authenticated;
+grant execute on function public.contabilidad_auxiliar_tercero(uuid, date, date) to authenticated;
+grant execute on function public.contabilidad_ejecucion_presupuesto(integer, date) to authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 9) RLS
